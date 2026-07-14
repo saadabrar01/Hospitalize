@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
+  Image,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,8 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { doc, getDoc, updateDoc, collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { db } from "../../../firebaseConfig";
 
 const PatientDetails = () => {
   const router = useRouter();
@@ -16,6 +19,7 @@ const PatientDetails = () => {
     appointmentId?: string;
     patientName?: string;
     patientId?: string;
+    patientImage?: string;
     date?: string;
     time?: string;
     reason?: string;
@@ -40,6 +44,44 @@ const PatientDetails = () => {
     .toUpperCase()
     .slice(0, 2);
 
+  const [patientAvatar, setPatientAvatar] = useState<string | null>(params.patientImage || null);
+
+  useEffect(() => {
+    const fetchPatientImage = async () => {
+      if (!params.patientId) return;
+      try {
+        const pDoc = await getDoc(doc(db, "PatientProfile", params.patientId));
+        if (pDoc.exists() && pDoc.data().avatar) {
+          setPatientAvatar(pDoc.data().avatar);
+        }
+      } catch (error) {
+        console.log("Failed to fetch patient image dynamically", error);
+      }
+    };
+    fetchPatientImage();
+  }, [params.patientId, params.patientImage]);
+
+  // Cancel appointment handler
+  const handleCancelAppointment = async () => {
+    if (!params.appointmentId) return;
+    try {
+      // Update appointment status to Cancelled
+      await updateDoc(doc(db, "AppointmentfromDoctor", params.appointmentId), { status: "Cancelled" });
+      // Create notification for patient
+      await addDoc(collection(db, "notifications"), {
+        patientId: params.patientId,
+        type: "appointment",
+        message: `${params.doctorName || "Doctor"} cancelled the appointment`,
+        status: "unread",
+        createdAt: serverTimestamp(),
+      });
+      // Go back to previous screen
+      router.back();
+    } catch (e) {
+      console.log("Failed to cancel appointment", e);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
@@ -55,13 +97,15 @@ const PatientDetails = () => {
 
         {/* Patient Info Card */}
         <View style={styles.profileCard}>
-          <View style={styles.avatarBig}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
+          {patientAvatar ? (
+            <Image source={{ uri: patientAvatar }} style={styles.avatarImgBig} />
+          ) : (
+            <View style={styles.avatarBig}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
+          )}
           <Text style={styles.patientName}>{patientName}</Text>
-          <View style={styles.idBadge}>
-            <Text style={styles.idText}>ID: {params.patientId?.slice(0, 8)?.toUpperCase() || "UNKNOWN"}</Text>
-          </View>
+
 
           {/* Status Chip */}
           <View style={[styles.statusChip, { backgroundColor: isPending ? "#fff7ed" : "#f0fdf4" }]}>
@@ -158,6 +202,13 @@ const PatientDetails = () => {
             <Ionicons name="calendar-outline" size={20} color="#1e3a8a" />
             <Text style={styles.secondaryBtnText}>Manage Schedule</Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.cancelBtn}
+            onPress={handleCancelAppointment}
+          >
+            <Ionicons name="close-circle-outline" size={20} color="#fff" />
+            <Text style={styles.cancelBtnText}>Cancel Appointment</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -173,7 +224,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 45,
     paddingBottom: 16,
   },
   backBtn: {
@@ -205,6 +256,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 14,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.3)",
+  },
+  avatarImgBig: {
+    width: 80,
+    height: 80,
+    borderRadius: 24,
     marginBottom: 14,
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.3)",
@@ -308,7 +367,21 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: "#bfdbfe",
   },
-  secondaryBtnText: { fontSize: 15, fontWeight: "700", color: "#1e3a8a" },
+  secondaryBtnText: { fontSize: 15, fontWeight: "800", color: "#1e3a8a" },
+  cancelBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#dc2626",
+    paddingVertical: 16,
+    borderRadius: 16,
+    gap: 10,
+    shadowColor: "#dc2626",
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  cancelBtnText: { fontSize: 15, fontWeight: "800", color: "#fff" },
 });
 
 export default PatientDetails;

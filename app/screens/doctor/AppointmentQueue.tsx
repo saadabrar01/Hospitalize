@@ -2,6 +2,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState, useEffect } from "react";
 import {
+  Alert,
+  Image,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -10,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { getAuth } from "firebase/auth";
-import { doc, collection, query, where, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, collection, query, where, onSnapshot, setDoc, addDoc } from "firebase/firestore";
 import { db } from "../../../firebaseConfig";
 
 const AppointmentQueue = () => {
@@ -52,14 +54,61 @@ const AppointmentQueue = () => {
     return () => unsubscribe();
   }, [user?.uid]);
 
-  const handleStartCall = async (appointmentId: string) => {
+  const handleStartCall = async (item: any) => {
     try {
-      await setDoc(doc(db, "AppointmentfromDoctor", appointmentId), {
+      await setDoc(doc(db, "AppointmentfromDoctor", item.id), {
         status: "Completed"
       }, { merge: true });
+
+      // Save notification to Firestore
+      await addDoc(collection(db, "notifications"), {
+        patientId: item.patientId || "",
+        title: "Appointment Completed",
+        message: `Your appointment with Dr. ${item.doctorName || "Doctor"} has been marked as Completed.`,
+        status: "unread",
+        createdAt: new Date().toISOString(),
+        type: "Completed"
+      });
+
+      alert("Appointment marked as Completed!");
     } catch (error) {
       console.log("Failed to update appointment status", error);
     }
+  };
+
+  const handleCancelAppointment = (item: any) => {
+    Alert.alert(
+      "Cancel Appointment",
+      "Are you sure to cancel patient Appointment?",
+      [
+        { text: "No", style: "cancel" },
+        {
+          text: "Yes",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await setDoc(doc(db, "AppointmentfromDoctor", item.id), {
+                status: "Cancelled"
+              }, { merge: true });
+
+              // Save notification to Firestore
+              await addDoc(collection(db, "notifications"), {
+                patientId: item.patientId || "",
+                title: "Appointment Cancelled",
+                message: `Your appointment with Dr. ${item.doctorName || "Doctor"} has been Cancelled.`,
+                status: "unread",
+                createdAt: new Date().toISOString(),
+                type: "Cancelled"
+              });
+
+              alert("Appointment Cancelled successfully!");
+            } catch (error) {
+              console.log("Failed to cancel appointment", error);
+            }
+          }
+        }
+      ]
+    );
   };
 
   const handleCardPress = (item: any) => {
@@ -69,6 +118,7 @@ const AppointmentQueue = () => {
         appointmentId: item.id,
         patientName: item.patientName || "Patient",
         patientId: item.patientId || "",
+        patientImage: item.patientImage || "",
         date: item.date || "",
         time: item.time || "",
         reason: item.reason || "General Consultation",
@@ -200,11 +250,15 @@ const AppointmentQueue = () => {
                 <View style={styles.cardTop}>
                   {/* Avatar */}
                   <View style={styles.avatarContainer}>
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>
-                        {(item.patientName || "P").charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
+                    {item.patientImage ? (
+                      <Image source={{ uri: item.patientImage }} style={styles.avatarImg} />
+                    ) : (
+                      <View style={styles.avatar}>
+                        <Text style={styles.avatarText}>
+                          {(item.patientName || "P").charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                    )}
                     {isPending && <View style={styles.avatarDot} />}
                   </View>
 
@@ -251,13 +305,23 @@ const AppointmentQueue = () => {
                     onPress={() => handleCardPress(item)}
                   >
                     <Ionicons name="person-outline" size={15} color="#2563eb" />
-                    <Text style={styles.detailBtnText}> View Details</Text>
+                    <Text style={styles.detailBtnText}> Details</Text>
                   </TouchableOpacity>
 
                   {isPending && (
                     <TouchableOpacity
+                      style={styles.cancelBtn}
+                      onPress={() => handleCancelAppointment(item)}
+                    >
+                      <Ionicons name="close-circle-outline" size={15} color="#ef4444" />
+                      <Text style={styles.cancelBtnText}> Cancel</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {isPending && (
+                    <TouchableOpacity
                       style={styles.startBtn}
-                      onPress={() => handleStartCall(item.id)}
+                      onPress={() => handleStartCall(item)}
                     >
                       <Ionicons
                         name={item.type === "Remote" ? "videocam" : "play-circle"}
@@ -265,7 +329,7 @@ const AppointmentQueue = () => {
                         color="#fff"
                       />
                       <Text style={styles.startBtnText}>
-                        {" "}{item.type === "Remote" ? "Start Call" : "Start"}
+                        {" "}{item.type === "Remote" ? "Call" : "Start"}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -376,6 +440,13 @@ const styles = StyleSheet.create({
     borderColor: "#bfdbfe",
   },
   avatarText: { fontSize: 22, fontWeight: "800", color: "#2563eb" },
+  avatarImg: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: "#bfdbfe",
+  },
   avatarDot: {
     position: "absolute",
     top: -2,
@@ -438,6 +509,18 @@ const styles = StyleSheet.create({
     borderColor: "#bfdbfe",
   },
   detailBtnText: { fontSize: 13, fontWeight: "700", color: "#2563eb" },
+  cancelBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: "#fff5f5",
+    borderWidth: 1,
+    borderColor: "#fecaca",
+  },
+  cancelBtnText: { fontSize: 13, fontWeight: "700", color: "#ef4444" },
   startBtn: {
     flex: 1,
     flexDirection: "row",

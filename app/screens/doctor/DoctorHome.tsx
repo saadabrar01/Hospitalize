@@ -11,7 +11,7 @@ import {
 // 1. useRouter import karein
 import { useRouter, useFocusEffect } from "expo-router";
 import { getAuth } from "firebase/auth";
-import { doc, getDoc, collection, query, where, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, getDoc, collection, query, where, onSnapshot, setDoc, addDoc } from "firebase/firestore";
 import { db } from "../../../firebaseConfig";
 
 const DoctorHome = () => {
@@ -96,11 +96,22 @@ const DoctorHome = () => {
     return () => unsubscribe();
   }, [user?.uid]);
 
-  const handleStartAppointment = async (appointmentId: string) => {
+  const handleStartAppointment = async (item: any) => {
     try {
-      await setDoc(doc(db, "AppointmentfromDoctor", appointmentId), {
+      await setDoc(doc(db, "AppointmentfromDoctor", item.id), {
         status: "Completed"
       }, { merge: true });
+
+      // Save notification to Firestore
+      await addDoc(collection(db, "notifications"), {
+        patientId: item.patientId || "",
+        title: "Appointment Completed",
+        message: `Your appointment with Dr. ${item.doctorName || "Doctor"} has been marked as Completed.`,
+        status: "unread",
+        createdAt: new Date().toISOString(),
+        type: "Completed"
+      });
+
       alert("Appointment marked as Completed!");
     } catch (error) {
       console.log("Failed to update appointment status", error);
@@ -201,7 +212,27 @@ const DoctorHome = () => {
           appointments.map((item, index) => {
             const timeInfo = formatTime(item.time);
             return (
-              <View key={item.id || index} style={styles.listItem}>
+              <TouchableOpacity
+                key={item.id || index}
+                style={styles.listItem}
+                activeOpacity={0.8}
+                onPress={() => router.push({
+                  pathname: "/screens/doctor/PatientDetails",
+                  params: {
+                    appointmentId: item.id,
+                    patientName: item.patientName || "Patient",
+                    patientId: item.patientId || "",
+                    patientImage: item.patientImage || "",
+                    date: item.date || "",
+                    time: item.time || "",
+                    reason: item.reason || "General Consultation",
+                    type: item.type || "In-Clinic",
+                    status: item.status || "Pending",
+                    doctorName: item.doctorName || "",
+                    doctorSpecialty: item.doctorSpecialty || "",
+                  }
+                })}
+              >
                 <View style={styles.timeBadge}>
                   <Text style={styles.timeText}>{timeInfo.time}</Text>
                   <Text style={styles.amPm}>{timeInfo.amPm}</Text>
@@ -210,12 +241,12 @@ const DoctorHome = () => {
                   <Text style={styles.patientName}>{item.patientName || "Patient"}</Text>
                   <Text style={styles.subText}>{item.reason || "General Consultation"}</Text>
                 </View>
-                {item.status === "Pending" && (
-                  <TouchableOpacity style={styles.btnBlue} onPress={() => handleStartAppointment(item.id)}>
+                 {item.status === "Pending" && (
+                  <TouchableOpacity style={styles.btnBlue} onPress={(e) => { e.stopPropagation?.(); handleStartAppointment(item); }}>
                     <Text style={styles.btnText}>Start</Text>
                   </TouchableOpacity>
                 )}
-              </View>
+              </TouchableOpacity>
             );
           })
         ) : (

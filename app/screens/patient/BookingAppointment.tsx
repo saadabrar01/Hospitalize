@@ -74,10 +74,20 @@ const BookingAppointment = () => {
     setIsBooking(true);
     try {
       let patientName = "Anonymous Patient";
+      let patientImage = "";
       
-      const patientDoc = await getDoc(doc(db, "PatientProfile", "default"));
-      if (patientDoc.exists()) {
-        patientName = patientDoc.data().name || patientName;
+      if (user?.uid) {
+        const patientDoc = await getDoc(doc(db, "PatientProfile", user.uid));
+        if (patientDoc.exists()) {
+          const data = patientDoc.data();
+          patientName = data.name || patientName;
+          patientImage = data.avatar || "";
+        } else {
+          const signupDoc = await getDoc(doc(db, "patients", user.uid));
+          if (signupDoc.exists()) {
+            patientName = signupDoc.data().name || patientName;
+          }
+        }
       }
 
       const appointmentData = {
@@ -87,6 +97,7 @@ const BookingAppointment = () => {
         doctorImage: doctor.image,
         patientId: user.uid,
         patientName: patientName,
+        patientImage: patientImage,
         date: selected,
         time: selectedTime,
         reason: reason,

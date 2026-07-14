@@ -22,6 +22,7 @@ export default function RootLayout() {
         <Stack.Screen name="screens/PortalSelectionSC" />
 
         <Stack.Screen name="screens/patient/UserDashboard" />
+        <Stack.Screen name="screens/patient/NotificationsScreen" />
         <Stack.Screen name="screens/patient/DoctorExamine" />
         <Stack.Screen name="screens/patient/BookingAppointment" />
         <Stack.Screen name="screens/patient/PatientProfileScreen" />

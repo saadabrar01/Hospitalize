@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
+import { getAuth } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import {
@@ -20,12 +21,15 @@ const defaultAvatar = "https://i.pravatar.cc/150?u=alex";
 
 const PatientProfileScreen = () => {
   const router = useRouter();
-  const [name, setName] = useState("Alex Johnson");
-  const [email, setEmail] = useState("alex.johnson@example.com");
-  const [phone, setPhone] = useState("+92 300 1234567");
-  const [address, setAddress] = useState("Lahore, Pakistan");
-  const [bloodGroup, setBloodGroup] = useState("O+");
-  const [allergies, setAllergies] = useState("None");
+  const auth = getAuth();
+  const user = auth.currentUser;
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [bloodGroup, setBloodGroup] = useState("");
+  const [allergies, setAllergies] = useState("");
   const [avatar, setAvatar] = useState(defaultAvatar);
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -33,17 +37,35 @@ const PatientProfileScreen = () => {
 
   useEffect(() => {
     const loadProfile = async () => {
+      if (!user?.uid) {
+        setIsLoading(false);
+        return;
+      }
       try {
-        const profileDoc = await getDoc(doc(db, "PatientProfile", "default"));
+        // 1. Try loading from PatientProfile
+        const profileDoc = await getDoc(doc(db, "PatientProfile", user.uid));
         if (profileDoc.exists()) {
           const data = profileDoc.data();
-          setName(data.name || "Alex Johnson");
-          setEmail(data.email || "alex.johnson@example.com");
-          setPhone(data.phone || "+92 300 1234567");
-          setAddress(data.address || "Lahore, Pakistan");
-          setBloodGroup(data.bloodGroup || "O+");
-          setAllergies(data.allergies || "None");
+          setName(data.name || "");
+          setEmail(data.email || "");
+          setPhone(data.phone || "");
+          setAddress(data.address || "");
+          setBloodGroup(data.bloodGroup || "");
+          setAllergies(data.allergies || "");
           setAvatar(data.avatar || defaultAvatar);
+        } else {
+          // 2. Fallback to signup collection 'patients'
+          const signupDoc = await getDoc(doc(db, "patients", user.uid));
+          if (signupDoc.exists()) {
+            const data = signupDoc.data();
+            setName(data.name || "");
+            setEmail(data.email || "");
+          }
+          setPhone("");
+          setAddress("");
+          setBloodGroup("");
+          setAllergies("");
+          setAvatar(defaultAvatar);
         }
       } catch (error) {
         console.log("Profile load failed", error);
@@ -53,7 +75,7 @@ const PatientProfileScreen = () => {
     };
 
     loadProfile();
-  }, []);
+  }, [user?.uid]);
 
   const handleImageChange = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -75,9 +97,13 @@ const PatientProfileScreen = () => {
   };
 
   const handleSave = async () => {
+    if (!user?.uid) {
+      alert("User not logged in");
+      return;
+    }
     setIsSaving(true);
     try {
-      await setDoc(doc(db, "PatientProfile", "default"), {
+      await setDoc(doc(db, "PatientProfile", user.uid), {
         name,
         email,
         phone,

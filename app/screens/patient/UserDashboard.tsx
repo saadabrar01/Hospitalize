@@ -1,6 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { doc, getDoc, collection, getDocs } from "firebase/firestore";
+import { getAuth } from "firebase/auth";
+import { doc, getDoc, collection, getDocs, query, where, onSnapshot } from "firebase/firestore";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Image,
@@ -18,8 +19,12 @@ const defaultAvatar = "https://i.pravatar.cc/150?u=alex";
 
 const UserDashboard = () => {
   const router = useRouter();
-  const [profileName, setProfileName] = useState("Alex");
+  const auth = getAuth();
+  const user = auth.currentUser;
+
+  const [profileName, setProfileName] = useState("Patient");
   const [profileAvatar, setProfileAvatar] = useState(defaultAvatar);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(
     "General",
@@ -28,12 +33,21 @@ const UserDashboard = () => {
 
   useEffect(() => {
     const loadProfile = async () => {
+      if (!user?.uid) return;
       try {
-        const profileDoc = await getDoc(doc(db, "PatientProfile", "default"));
+        // 1. Try PatientProfile
+        const profileDoc = await getDoc(doc(db, "PatientProfile", user.uid));
         if (profileDoc.exists()) {
           const data = profileDoc.data();
-          setProfileName(data.name?.split(" ")[0] || "Alex");
+          setProfileName(data.name?.split(" ")[0] || "Patient");
           setProfileAvatar(data.avatar || defaultAvatar);
+        } else {
+          // 2. Try patients (signup data)
+          const signupDoc = await getDoc(doc(db, "patients", user.uid));
+          if (signupDoc.exists()) {
+            const data = signupDoc.data();
+            setProfileName(data.name?.split(" ")[0] || "Patient");
+          }
         }
       } catch (error) {
         console.log("Failed to load profile", error);
@@ -41,7 +55,21 @@ const UserDashboard = () => {
     };
 
     loadProfile();
-  }, []);
+  }, [user?.uid]);
+
+  // Real-time unread notifications count listener
+  useEffect(() => {
+    if (!user?.uid) return;
+    const q = query(
+      collection(db, "notifications"),
+      where("patientId", "==", user.uid),
+      where("status", "==", "unread")
+    );
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      setUnreadCount(snapshot.size);
+    });
+    return () => unsubscribe();
+  }, [user?.uid]);
 
   useEffect(() => {
     const fetchDoctors = async () => {
@@ -218,8 +246,12 @@ const UserDashboard = () => {
             <Text style={styles.headerTitle}>MedPulse</Text>
             <Text style={styles.welcomeText}>Hello, {profileName} 👋</Text>
           </View>
-          <TouchableOpacity style={styles.notificationBtn}>
+          <TouchableOpacity
+            style={styles.notificationBtn}
+            onPress={() => router.push("/screens/patient/NotificationsScreen")}
+          >
             <Ionicons name="notifications-outline" size={22} color="#0a1931" />
+            {unreadCount > 0 && <View style={styles.badgeDot} />}
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => router.push("/screens/patient/PatientProfileScreen")}
@@ -328,6 +360,16 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#eaecf0",
+    position: "relative",
+  },
+  badgeDot: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#ef4444",
   },
   searchContainer: {
     flexDirection: "row",

@@ -11,6 +11,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import {
+  addDoc,
+  collection,
+  serverTimestamp,
+} from "firebase/firestore";
+import { db } from "../../../firebaseConfig";
 
 interface Medicine {
   name: string;
@@ -23,9 +29,15 @@ const FREQUENCIES = ["Once daily", "Twice daily", "Three times", "As needed"];
 
 const PrescriptionForm = () => {
   const router = useRouter();
-  const params = useLocalSearchParams<{ patientName?: string; appointmentId?: string; reason?: string }>();
+  const params = useLocalSearchParams<{
+    patientName?: string;
+    appointmentId?: string;
+    reason?: string;
+    patientId?: string;
+  }>();
   const patientName = params.patientName || "Patient";
   const reason = params.reason || "";
+  const patientId = params.patientId || "";
 
   const [diagnosis, setDiagnosis] = useState(reason);
   const [instructions, setInstructions] = useState("");
@@ -57,7 +69,36 @@ const PrescriptionForm = () => {
         {
           text: "Issue",
           style: "default",
-          onPress: () => router.push("/screens/doctor/ScheduleManager"),
+          onPress: async () => {
+            try {
+              // 1. Save prescription to Firestore
+              await addDoc(collection(db, "prescriptions"), {
+                patientId,
+                patientName,
+                appointmentId: params.appointmentId || "",
+                diagnosis,
+                instructions,
+                medicines,
+                issuedAt: serverTimestamp(),
+              });
+
+              // 2. Create notification for patient
+              await addDoc(collection(db, "notifications"), {
+                patientId,
+                type: "prescription",
+                title: "New Prescription",
+                message: `Your doctor has issued a new prescription. Diagnosis: ${diagnosis || "See details"}`,
+                status: "unread",
+                createdAt: serverTimestamp(),
+              });
+
+              // 3. Navigate to ScheduleManager
+              router.push("/screens/doctor/ScheduleManager");
+            } catch (e) {
+              console.log("Failed to save prescription", e);
+              Alert.alert("Error", "Could not issue prescription. Try again.");
+            }
+          },
         },
       ]
     );
@@ -258,7 +299,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 45,
     paddingBottom: 16,
     backgroundColor: "#f1f5f9",
   },

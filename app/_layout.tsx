@@ -1,24 +1,36 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import 'react-native-reanimated';
-
-import { useColorScheme } from '@/hooks/use-color-scheme';
-
-export const unstable_settings = {
-  anchor: '(tabs)',
-};
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import {
+  DarkTheme,
+  DefaultTheme,
+  ThemeProvider,
+} from "@react-navigation/native";
+import { Stack } from "expo-router";
+import "react-native-reanimated";
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+      <Stack screenOptions={{ headerShown: false }}>
+        {/* Yahan hum ne sirf main screens define karni hain */}
+        <Stack.Screen name="index" />
+        <Stack.Screen name="screens/SplashSC" />
+        <Stack.Screen name="screens/OnboardingSC" />
+        <Stack.Screen name="screens/LoginSC" />
+        <Stack.Screen name="screens/SignupSC" />
+        <Stack.Screen name="screens/PortalSelectionSC" />
+
+        <Stack.Screen name="screens/patient/UserDashboard" />
+        <Stack.Screen name="screens/patient/DoctorExamine" />
+        <Stack.Screen name="screens/patient/BookingAppointment" />
+        <Stack.Screen name="screens/patient/PatientProfileScreen" />
+        <Stack.Screen name="screens/doctor/AppointmentQueue" />
+        <Stack.Screen name="screens/doctor/PatientDetails" />
+        <Stack.Screen name="screens/doctor/PrescriptionForm" />
+        <Stack.Screen name="screens/doctor/ScheduleManager" />
+        <Stack.Screen name="screens/doctor/DoctorProfileScreen" />
       </Stack>
-      <StatusBar style="auto" />
     </ThemeProvider>
   );
 }

@@ -4,11 +4,32 @@ import {
   DefaultTheme,
   ThemeProvider,
 } from "@react-navigation/native";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
+import { useCallback, useEffect } from "react";
 import "react-native-reanimated";
+import {
+  setupForegroundNotificationListener,
+  setupNotificationOpenListener,
+} from "../utils/notificationHelper";
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const router = useRouter();
+  const openAppointmentQueue = useCallback(
+    (_appointmentId?: string) => {
+      router.push("/screens/doctor/AppointmentQueue");
+    },
+    [router],
+  );
+
+  useEffect(
+    () => setupForegroundNotificationListener(openAppointmentQueue),
+    [openAppointmentQueue],
+  );
+  useEffect(
+    () => setupNotificationOpenListener(openAppointmentQueue),
+    [openAppointmentQueue],
+  );
 
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
@@ -26,6 +47,7 @@ export default function RootLayout() {
         <Stack.Screen name="screens/patient/DoctorExamine" />
         <Stack.Screen name="screens/patient/BookingAppointment" />
         <Stack.Screen name="screens/patient/PatientProfileScreen" />
+        <Stack.Screen name="screens/patient/PrescriptionDetails" />
         <Stack.Screen name="screens/doctor/AppointmentQueue" />
         <Stack.Screen name="screens/doctor/PatientDetails" />
         <Stack.Screen name="screens/doctor/PrescriptionForm" />

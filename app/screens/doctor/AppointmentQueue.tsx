@@ -2,7 +2,6 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState, useEffect } from "react";
 import {
-  Alert,
   Image,
   SafeAreaView,
   ScrollView,
@@ -12,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { getAuth } from "firebase/auth";
-import { doc, collection, query, where, onSnapshot, setDoc, addDoc } from "firebase/firestore";
+import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "../../../firebaseConfig";
 
 const AppointmentQueue = () => {
@@ -53,63 +52,6 @@ const AppointmentQueue = () => {
 
     return () => unsubscribe();
   }, [user?.uid]);
-
-  const handleStartCall = async (item: any) => {
-    try {
-      await setDoc(doc(db, "AppointmentfromDoctor", item.id), {
-        status: "Completed"
-      }, { merge: true });
-
-      // Save notification to Firestore
-      await addDoc(collection(db, "notifications"), {
-        patientId: item.patientId || "",
-        title: "Appointment Completed",
-        message: `Your appointment with Dr. ${item.doctorName || "Doctor"} has been marked as Completed.`,
-        status: "unread",
-        createdAt: new Date().toISOString(),
-        type: "Completed"
-      });
-
-      alert("Appointment marked as Completed!");
-    } catch (error) {
-      console.log("Failed to update appointment status", error);
-    }
-  };
-
-  const handleCancelAppointment = (item: any) => {
-    Alert.alert(
-      "Cancel Appointment",
-      "Are you sure to cancel patient Appointment?",
-      [
-        { text: "No", style: "cancel" },
-        {
-          text: "Yes",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await setDoc(doc(db, "AppointmentfromDoctor", item.id), {
-                status: "Cancelled"
-              }, { merge: true });
-
-              // Save notification to Firestore
-              await addDoc(collection(db, "notifications"), {
-                patientId: item.patientId || "",
-                title: "Appointment Cancelled",
-                message: `Your appointment with Dr. ${item.doctorName || "Doctor"} has been Cancelled.`,
-                status: "unread",
-                createdAt: new Date().toISOString(),
-                type: "Cancelled"
-              });
-
-              alert("Appointment Cancelled successfully!");
-            } catch (error) {
-              console.log("Failed to cancel appointment", error);
-            }
-          }
-        }
-      ]
-    );
-  };
 
   const handleCardPress = (item: any) => {
     router.push({
@@ -159,17 +101,17 @@ const AppointmentQueue = () => {
       >
         {/* Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.scheduleLabel}>APPOINTMENT QUEUE</Text>
-            <Text style={styles.title}>Today's Schedule</Text>
-            <Text style={styles.dateText}>{dateStr}</Text>
-          </View>
           <TouchableOpacity
-            style={styles.profileBtn}
+            style={styles.backBtn}
             onPress={() => router.back()}
           >
             <Ionicons name="arrow-back" size={22} color="#1e3a8a" />
           </TouchableOpacity>
+          <View>
+            <Text style={styles.scheduleLabel}>APPOINTMENT QUEUE</Text>
+            <Text style={styles.title}>Today&apos;s Schedule</Text>
+            <Text style={styles.dateText}>{dateStr}</Text>
+          </View>
         </View>
 
         {/* Stats Cards */}
@@ -240,11 +182,9 @@ const AppointmentQueue = () => {
             const statusInfo = getStatusColor(item.status);
 
             return (
-              <TouchableOpacity
+              <View
                 key={item.id || index}
                 style={styles.card}
-                onPress={() => handleCardPress(item)}
-                activeOpacity={0.85}
               >
                 {/* Card Top Row */}
                 <View style={styles.cardTop}>
@@ -308,33 +248,8 @@ const AppointmentQueue = () => {
                     <Text style={styles.detailBtnText}> Details</Text>
                   </TouchableOpacity>
 
-                  {isPending && (
-                    <TouchableOpacity
-                      style={styles.cancelBtn}
-                      onPress={() => handleCancelAppointment(item)}
-                    >
-                      <Ionicons name="close-circle-outline" size={15} color="#ef4444" />
-                      <Text style={styles.cancelBtnText}> Cancel</Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {isPending && (
-                    <TouchableOpacity
-                      style={styles.startBtn}
-                      onPress={() => handleStartCall(item)}
-                    >
-                      <Ionicons
-                        name={item.type === "Remote" ? "videocam" : "play-circle"}
-                        size={15}
-                        color="#fff"
-                      />
-                      <Text style={styles.startBtnText}>
-                        {" "}{item.type === "Remote" ? "Call" : "Start"}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
                 </View>
-              </TouchableOpacity>
+              </View>
             );
           })
         ) : (
@@ -355,13 +270,14 @@ const AppointmentQueue = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f1f5f9" },
-  scroll: { paddingHorizontal: 16, paddingTop: 20 },
+  scroll: { paddingHorizontal: 16, paddingTop: 34 },
 
   // Header
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
+    justifyContent: "flex-start",
+    alignItems: "center",
+    gap: 12,
     marginBottom: 24,
   },
   scheduleLabel: {
@@ -373,10 +289,11 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 26, fontWeight: "800", color: "#0f172a" },
   dateText: { fontSize: 13, color: "#64748b", marginTop: 2 },
-  profileBtn: {
+  backBtn: {
     backgroundColor: "#e0e7ff",
     padding: 10,
     borderRadius: 14,
+    alignSelf: "flex-start",
   },
 
   // Stats
@@ -509,29 +426,6 @@ const styles = StyleSheet.create({
     borderColor: "#bfdbfe",
   },
   detailBtnText: { fontSize: 13, fontWeight: "700", color: "#2563eb" },
-  cancelBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: "#fff5f5",
-    borderWidth: 1,
-    borderColor: "#fecaca",
-  },
-  cancelBtnText: { fontSize: 13, fontWeight: "700", color: "#ef4444" },
-  startBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: "#1e3a8a",
-  },
-  startBtnText: { fontSize: 13, fontWeight: "700", color: "#fff" },
-
   // Empty State
   emptyState: {
     alignItems: "center",

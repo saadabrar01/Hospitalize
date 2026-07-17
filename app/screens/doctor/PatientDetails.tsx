@@ -10,7 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { doc, getDoc, updateDoc, collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, updateDoc, collection, addDoc } from "firebase/firestore";
 import { db } from "../../../firebaseConfig";
 
 const PatientDetails = () => {
@@ -71,9 +71,10 @@ const PatientDetails = () => {
       await addDoc(collection(db, "notifications"), {
         patientId: params.patientId,
         type: "appointment",
+        title: "Appointment Cancelled",
         message: `${params.doctorName || "Doctor"} cancelled the appointment`,
         status: "unread",
-        createdAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
       });
       // Go back to previous screen
       router.back();
@@ -187,6 +188,8 @@ const PatientDetails = () => {
                   patientName,
                   patientId: params.patientId,
                   reason,
+                  date,
+                  time,
                 },
               })
             }

@@ -14,7 +14,6 @@ import {
 import {
   addDoc,
   collection,
-  serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../../../firebaseConfig";
 
@@ -34,10 +33,14 @@ const PrescriptionForm = () => {
     appointmentId?: string;
     reason?: string;
     patientId?: string;
+    date?: string;
+    time?: string;
   }>();
   const patientName = params.patientName || "Patient";
   const reason = params.reason || "";
   const patientId = params.patientId || "";
+  const appointmentDate = params.date || "";
+  const appointmentTime = params.time || "";
 
   const [diagnosis, setDiagnosis] = useState(reason);
   const [instructions, setInstructions] = useState("");
@@ -71,15 +74,18 @@ const PrescriptionForm = () => {
           style: "default",
           onPress: async () => {
             try {
+              const issuedAt = new Date().toISOString();
               // 1. Save prescription to Firestore
-              await addDoc(collection(db, "prescriptions"), {
+              const prescriptionRef = await addDoc(collection(db, "prescriptions"), {
                 patientId,
                 patientName,
                 appointmentId: params.appointmentId || "",
                 diagnosis,
                 instructions,
                 medicines,
-                issuedAt: serverTimestamp(),
+                issuedAt,
+                appointmentDate,
+                appointmentTime,
               });
 
               // 2. Create notification for patient
@@ -89,7 +95,11 @@ const PrescriptionForm = () => {
                 title: "New Prescription",
                 message: `Your doctor has issued a new prescription. Diagnosis: ${diagnosis || "See details"}`,
                 status: "unread",
-                createdAt: serverTimestamp(),
+                prescriptionId: prescriptionRef.id,
+                appointmentId: params.appointmentId || "",
+                appointmentDate,
+                appointmentTime,
+                createdAt: issuedAt,
               });
 
               // 3. Navigate to ScheduleManager
@@ -115,9 +125,6 @@ const PrescriptionForm = () => {
           <Text style={styles.topBarLabel}>PRESCRIPTION</Text>
           <Text style={styles.topBarTitle}>Write Prescription</Text>
         </View>
-        <View style={styles.rxBadge}>
-          <Text style={styles.rxText}>Rx</Text>
-        </View>
       </View>
 
       <ScrollView
@@ -142,6 +149,14 @@ const PrescriptionForm = () => {
             </Text>
           </View>
         </View>
+        {appointmentDate || appointmentTime ? (
+          <View style={styles.appointmentInfo}>
+            <Ionicons name="time-outline" size={15} color="#2563eb" />
+            <Text style={styles.appointmentInfoText}>
+              Appointment: {[appointmentDate, appointmentTime].filter(Boolean).join(" • ")}
+            </Text>
+          </View>
+        ) : null}
 
         {/* Diagnosis Section */}
         <View style={styles.sectionCard}>
@@ -277,7 +292,7 @@ const PrescriptionForm = () => {
         <View style={styles.disclaimerBox}>
           <Ionicons name="shield-checkmark-outline" size={18} color="#0891b2" style={{ marginRight: 10 }} />
           <Text style={styles.disclaimerText}>
-            By issuing this prescription, you confirm that you have reviewed the patient's medical history for potential drug interactions.
+            By issuing this prescription, you confirm that you have reviewed the patient&apos;s medical history for potential drug interactions.
           </Text>
         </View>
 
@@ -310,15 +325,6 @@ const styles = StyleSheet.create({
   },
   topBarLabel: { fontSize: 10, fontWeight: "800", color: "#2563eb", letterSpacing: 1.5 },
   topBarTitle: { fontSize: 20, fontWeight: "800", color: "#0f172a" },
-  rxBadge: {
-    backgroundColor: "#1e3a8a",
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rxText: { fontSize: 18, fontWeight: "900", color: "#fff", fontStyle: "italic" },
 
   scrollContent: { paddingHorizontal: 20, paddingBottom: 50 },
 
@@ -358,6 +364,17 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   dateText: { fontSize: 11, color: "#bfdbfe", fontWeight: "600" },
+  appointmentInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#eff6ff",
+    borderRadius: 12,
+    padding: 12,
+    marginTop: -6,
+    marginBottom: 16,
+    gap: 8,
+  },
+  appointmentInfoText: { color: "#1e3a8a", fontSize: 12, fontWeight: "700", flex: 1 },
 
   // Section Cards
   sectionCard: {

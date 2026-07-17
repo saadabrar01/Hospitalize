@@ -8,7 +8,6 @@ import {
   query,
   where,
   writeBatch,
-  getDocs,
 } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import {
@@ -28,6 +27,7 @@ interface Notification {
   status: "read" | "unread";
   createdAt: string;
   type: string;
+  prescriptionId?: string;
 }
 
 const NotificationsScreen = () => {
@@ -51,13 +51,20 @@ const NotificationsScreen = () => {
 
       snapshot.forEach((snap) => {
         const data = snap.data();
+        const rawCreatedAt = data.createdAt;
+        const createdAt =
+          typeof rawCreatedAt === "string"
+            ? rawCreatedAt
+            : rawCreatedAt?.toDate?.().toISOString?.() ||
+              new Date().toISOString();
         list.push({
           id: snap.id,
           title: data.title || "Notification",
           message: data.message || "",
           status: data.status || "unread",
-          createdAt: data.createdAt || new Date().toISOString(),
+          createdAt,
           type: data.type || "info",
+          prescriptionId: data.prescriptionId || "",
         });
         if (data.status === "unread") {
           unreadDocIds.push(snap.id);
@@ -96,9 +103,20 @@ const NotificationsScreen = () => {
         return { name: "checkmark-circle", color: "#16a34a", bg: "#f0fdf4" };
       case "Cancelled":
         return { name: "close-circle", color: "#ef4444", bg: "#fff5f5" };
+      case "prescription":
+        return { name: "document-text", color: "#2563eb", bg: "#eff6ff" };
       default:
         return { name: "notifications", color: "#2563eb", bg: "#eff6ff" };
     }
+  };
+
+  const handleNotificationPress = (item: Notification) => {
+    if (item.type !== "prescription" || !item.prescriptionId) return;
+
+    router.push({
+      pathname: "/screens/patient/PrescriptionDetails",
+      params: { prescriptionId: item.prescriptionId },
+    });
   };
 
   const formatNotificationTime = (dateStr: string) => {
@@ -134,7 +152,12 @@ const NotificationsScreen = () => {
           notifications.map((item) => {
             const iconConfig = getIconConfig(item.type);
             return (
-              <View key={item.id} style={styles.notificationCard}>
+              <TouchableOpacity
+                key={item.id}
+                style={styles.notificationCard}
+                activeOpacity={item.prescriptionId ? 0.75 : 1}
+                onPress={() => handleNotificationPress(item)}
+              >
                 <View
                   style={[
                     styles.iconBox,
@@ -154,7 +177,7 @@ const NotificationsScreen = () => {
                     {formatNotificationTime(item.createdAt)}
                   </Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })
         ) : (
@@ -164,7 +187,7 @@ const NotificationsScreen = () => {
             </View>
             <Text style={styles.emptyTitle}>All caught up!</Text>
             <Text style={styles.emptySubtitle}>
-              You don't have any new updates or doctor responses yet.
+              You don&apos;t have any new updates or doctor responses yet.
             </Text>
           </View>
         )}

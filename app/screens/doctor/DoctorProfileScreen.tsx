@@ -16,6 +16,10 @@ import {
   View,
 } from "react-native";
 import { db } from "../../../firebaseConfig";
+import {
+  syncDoctorImageInAppointments,
+  uploadImageToCloudinary,
+} from "../../../utils/imageUpload";
 
 const defaultAvatar = "https://i.pravatar.cc/150?u=doctor";
 
@@ -32,6 +36,10 @@ const DoctorProfileScreen = () => {
   const [experience, setExperience] = useState("");
   const [bio, setBio] = useState("");
   const [qualifications, setQualifications] = useState("");
+  const [address, setAddress] = useState("");
+  const [patients, setPatients] = useState("");
+  const [awards, setAwards] = useState("");
+  const [availability, setAvailability] = useState("");
   const [image, setImage] = useState(defaultAvatar);
 
   const [isEditing, setIsEditing] = useState(false);
@@ -60,6 +68,10 @@ const DoctorProfileScreen = () => {
             setExperience(data.experience || "");
             setBio(data.bio || "");
             setQualifications(data.qualifications || "");
+            setAddress(data.address || "");
+            setPatients(data.patients || "");
+            setAwards(data.awards || "");
+            setAvailability(data.availability || "");
             setImage(data.image || defaultAvatar);
           }
         }
@@ -96,6 +108,21 @@ const DoctorProfileScreen = () => {
     setIsSaving(true);
     try {
       if (user?.uid) {
+        let imageUrl = image;
+        const isNewLocalPhoto =
+          image &&
+          (image.startsWith("file://") ||
+            image.startsWith("content://") ||
+            image.startsWith("ph://"));
+
+        if (isNewLocalPhoto) {
+          imageUrl = await uploadImageToCloudinary(
+            image,
+            `profile-images/doctors/${user.uid}`,
+          );
+          setImage(imageUrl);
+        }
+
         await setDoc(doc(db, "DoctorProfile", user.uid), {
           uid: user.uid,
           name,
@@ -105,9 +132,14 @@ const DoctorProfileScreen = () => {
           experience,
           bio,
           qualifications,
-          image,
+          address,
+          patients,
+          awards,
+          availability,
+          image: imageUrl,
           updatedAt: new Date().toISOString(),
-        });
+        }, { merge: true });
+        await syncDoctorImageInAppointments(user.uid, imageUrl);
         setIsEditing(false);
         alert("Profile updated successfully");
       }
@@ -225,6 +257,34 @@ const DoctorProfileScreen = () => {
                 onChangeText={setQualifications}
                 style={styles.input}
               />
+              <Text style={styles.label}>Clinic Address</Text>
+              <TextInput
+                value={address}
+                onChangeText={setAddress}
+                style={styles.input}
+                placeholder="Clinic address"
+              />
+              <Text style={styles.label}>Patients</Text>
+              <TextInput
+                value={patients}
+                onChangeText={setPatients}
+                style={styles.input}
+                placeholder="e.g. 2K+"
+              />
+              <Text style={styles.label}>Awards</Text>
+              <TextInput
+                value={awards}
+                onChangeText={setAwards}
+                style={styles.input}
+                placeholder="e.g. 15+"
+              />
+              <Text style={styles.label}>Availability</Text>
+              <TextInput
+                value={availability}
+                onChangeText={setAvailability}
+                style={styles.input}
+                placeholder="e.g. 98%"
+              />
               <Text style={styles.label}>Professional Bio</Text>
               <TextInput
                 value={bio}
@@ -253,6 +313,21 @@ const DoctorProfileScreen = () => {
                 <Text style={[styles.value, { textAlign: "right" }]}>
                   {qualifications}
                 </Text>
+              </View>
+              <View style={styles.row}>
+                <Text style={styles.label}>Clinic Address</Text>
+                <Text style={styles.value}>{address}</Text>
+              </View>
+              <View style={styles.badgeRow}>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{patients || "0"} Patients</Text>
+                </View>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{awards || "0"} Awards</Text>
+                </View>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{availability || "0%"} Availability</Text>
+                </View>
               </View>
               <Text style={[styles.label, { marginTop: 10 }]}>Bio</Text>
               <Text style={styles.bioText}>{bio}</Text>

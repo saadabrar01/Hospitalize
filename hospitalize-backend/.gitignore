@@ -1,0 +1,15 @@
+# Secret Firebase Service Account Key
+service-account.json
+*-firebase-adminsdk-*.json
+
+# Python virtual environment (if you use one)
+venv/
+.venv/
+env/
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Environment variables
+.env

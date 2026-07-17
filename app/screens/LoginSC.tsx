@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { auth, db } from "../../firebaseConfig";
+import { saveTokenToFirestore } from "../../utils/notificationHelper";
 
 const LoginSC = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -49,6 +50,15 @@ const LoginSC = () => {
       if (userRole.toLowerCase() !== selectedRole.toLowerCase()) {
         alert("This account does not belong to the selected portal.");
         return;
+      }
+
+      try {
+        await saveTokenToFirestore(
+          user.uid,
+          selectedRole === "Doctor" ? "doctors" : "patients",
+        );
+      } catch (tokenError) {
+        console.warn("Could not save FCM token during login", tokenError);
       }
 
       alert(`Welcome ${selectedRole}`);

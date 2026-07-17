@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "216407017812",
+    "project_id": "hospitalize-45e5d",
+    "storage_bucket": "hospitalize-45e5d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:216407017812:android:353d929e33a71c70b920c1",
+        "android_client_info": {
+          "package_name": "com.saad.hospitalize"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDJgrD6cHTFHQCNDvjP-x2SUmEk9kR3w9M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

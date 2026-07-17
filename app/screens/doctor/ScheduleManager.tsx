@@ -1,48 +1,148 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  Image,
   SafeAreaView,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { Calendar } from "react-native-calendars";
+import { getAuth } from "firebase/auth";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "../../../firebaseConfig";
 
-const DAYS = [
-  { short: "Mon", num: "12" },
-  { short: "Tue", num: "13" },
-  { short: "Wed", num: "14" },
-  { short: "Thu", num: "15" },
-  { short: "Fri", num: "16" },
-  { short: "Sat", num: "17" },
-];
+const toDateString = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
 
-const INITIAL_SLOTS = [
-  { time: "09:00 – 09:30 AM", label: "Morning Session", type: "active", enabled: true },
-  { time: "09:30 – 10:00 AM", label: "Morning Session II", type: "active", enabled: false },
-  { time: "10:00 – 10:30 AM", label: "Morning Session III", type: "active", enabled: true },
-  { time: "12:30 – 01:30 PM", label: "Scheduled Break", type: "break", enabled: false },
-  { time: "01:30 – 02:00 PM", label: "Afternoon Session", type: "active", enabled: true },
-  { time: "02:00 – 02:30 PM", label: "Afternoon Session II", type: "active", enabled: true },
-  { time: "04:00 – 04:30 PM", label: "Evening Session", type: "active", enabled: false },
-];
+const normalizeDate = (dateStr: string) => {
+  if (!dateStr) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const parsed = new Date(dateStr);
+  if (!Number.isNaN(parsed.getTime())) return toDateString(parsed);
+  return dateStr.trim();
+};
+
+const parseTimeToMinutes = (timeStr: string) => {
+  const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
+  if (!match) return 0;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const period = match[3].toUpperCase();
+  if (period === "PM" && hours !== 12) hours += 12;
+  if (period === "AM" && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+};
+
+const getStatusStyle = (status: string) => {
+  if (status === "Pending") return { bg: "#fff7ed", text: "#ea580c", label: "WAITING" };
+  if (status === "Completed") return { bg: "#f0fdf4", text: "#16a34a", label: "DONE" };
+  if (status === "Cancelled") return { bg: "#fef2f2", text: "#ef4444", label: "CANCELLED" };
+  return { bg: "#eff6ff", text: "#2563eb", label: (status || "BOOKED").toUpperCase() };
+};
 
 const ScheduleManager = () => {
   const router = useRouter();
-  const [activeDay, setActiveDay] = useState(0);
-  const [slots, setSlots] = useState(INITIAL_SLOTS);
+  const auth = getAuth();
+  const user = auth.currentUser;
 
-  const toggleSlot = (index: number) => {
-    const updated = [...slots];
-    updated[index] = { ...updated[index], enabled: !updated[index].enabled };
-    setSlots(updated);
+  const [selectedDate, setSelectedDate] = useState(toDateString(new Date()));
+  const [appointments, setAppointments] = useState<any[]>([]);
+
+  const isSelectedToday = selectedDate === toDateString(new Date());
+
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    const q = query(
+      collection(db, "AppointmentfromDoctor"),
+      where("doctorId", "==", user.uid)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: any[] = [];
+        snapshot.forEach((docSnap) => {
+          list.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        setAppointments(list);
+      },
+      (error) => {
+        console.log("Failed to load appointments for schedule", error);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user?.uid]);
+
+  const dayAppointments = useMemo(
+    () =>
+      appointments
+        .filter((app) => normalizeDate(app.date) === selectedDate)
+        .sort(
+          (a, b) =>
+            parseTimeToMinutes(a.time || "") - parseTimeToMinutes(b.time || "")
+        ),
+    [appointments, selectedDate]
+  );
+
+  const calendarMarkedDates = useMemo(() => {
+    const marks: Record<string, object> = {};
+
+    appointments.forEach((app) => {
+      const dateKey = normalizeDate(app.date);
+      if (!dateKey) return;
+      marks[dateKey] = { marked: true, dotColor: "#2563eb" };
+    });
+
+    marks[selectedDate] = {
+      ...(marks[selectedDate] || {}),
+      selected: true,
+      selectedColor: "#1e3a8a",
+    };
+
+    return marks;
+  }, [appointments, selectedDate]);
+
+  const selectedDateLabel = useMemo(() => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    const date = new Date(y, m - 1, d);
+    return date.toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    });
+  }, [selectedDate]);
+
+  const pendingCount = dayAppointments.filter((app) => app.status === "Pending").length;
+  const completedCount = dayAppointments.filter((app) => app.status === "Completed").length;
+
+  const openPatientDetails = (item: any) => {
+    router.push({
+      pathname: "/screens/doctor/PatientDetails",
+      params: {
+        appointmentId: item.id,
+        patientName: item.patientName || "Patient",
+        patientId: item.patientId || "",
+        patientImage: item.patientImage || "",
+        date: item.date || "",
+        time: item.time || "",
+        reason: item.reason || "General Consultation",
+        type: item.type || "In-Clinic",
+        status: item.status || "Pending",
+        doctorName: item.doctorName || "",
+        doctorSpecialty: item.doctorSpecialty || "",
+      },
+    });
   };
-
-  const availableCount = slots.filter((s) => s.type !== "break" && s.enabled).length;
-  const totalActive = slots.filter((s) => s.type !== "break").length;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -68,55 +168,48 @@ const ScheduleManager = () => {
         {/* Stats Banner */}
         <View style={styles.statsBanner}>
           <View style={styles.statsLeft}>
-            <Text style={styles.statsTitle}>
-              {availableCount} / {totalActive}
+            <Text style={styles.statsTitle}>{dayAppointments.length}</Text>
+            <Text style={styles.statsSubtitle}>
+              {isSelectedToday ? "Appointments Today" : "Appointments"}
             </Text>
-            <Text style={styles.statsSubtitle}>Slots Active Today</Text>
           </View>
           <View style={styles.statsDivider} />
           <View style={styles.statsRight}>
             <View style={styles.statsRow}>
-              <View style={[styles.statsDot, { backgroundColor: "#4ade80" }]} />
-              <Text style={styles.statsRowText}>{availableCount} Available</Text>
-            </View>
-            <View style={styles.statsRow}>
-              <View style={[styles.statsDot, { backgroundColor: "#f87171" }]} />
-              <Text style={styles.statsRowText}>{totalActive - availableCount} Unavailable</Text>
-            </View>
-            <View style={styles.statsRow}>
               <View style={[styles.statsDot, { backgroundColor: "#fbbf24" }]} />
-              <Text style={styles.statsRowText}>1 Break</Text>
+              <Text style={styles.statsRowText}>{pendingCount} Waiting</Text>
+            </View>
+            <View style={styles.statsRow}>
+              <View style={[styles.statsDot, { backgroundColor: "#4ade80" }]} />
+              <Text style={styles.statsRowText}>{completedCount} Done</Text>
+            </View>
+            <View style={styles.statsRow}>
+              <View style={[styles.statsDot, { backgroundColor: "#93c5fd" }]} />
+              <Text style={styles.statsRowText}>
+                {dayAppointments.length - pendingCount - completedCount} Other
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* Day Selector */}
-        <Text style={styles.sectionLabel}>SELECT DAY</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.daysRow}
-        >
-          {DAYS.map((day, i) => (
-            <TouchableOpacity
-              key={i}
-              onPress={() => setActiveDay(i)}
-              style={[styles.dayCard, activeDay === i && styles.dayCardActive]}
-            >
-              <Text style={[styles.dayShort, activeDay === i && { color: "#fff" }]}>
-                {day.short}
-              </Text>
-              <Text style={[styles.dayNum, activeDay === i && { color: "#fff" }]}>
-                {day.num}
-              </Text>
-              {i === 0 && (
-                <View style={styles.todayDot} />
-              )}
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {/* Calendar — full month table like patient booking */}
+        <Text style={styles.sectionLabel}>SELECT DATE</Text>
+        <Calendar
+          onDayPress={(day: { dateString: string }) => setSelectedDate(day.dateString)}
+          markedDates={calendarMarkedDates}
+          theme={{
+            todayTextColor: "#1e3a8a",
+            selectedDayBackgroundColor: "#1e3a8a",
+            selectedDayTextColor: "#ffffff",
+            arrowColor: "#1e3a8a",
+            textMonthFontWeight: "bold",
+            textDayFontWeight: "600",
+          }}
+          style={styles.calendar}
+        />
+        <Text style={styles.selectedDateText}>{selectedDateLabel}</Text>
 
-        {/* Session Settings Cards */}
+        {/* Session Settings Cards — above time slots */}
         <View style={styles.infoCardsRow}>
           <View style={styles.infoCard}>
             <View style={[styles.infoIconBox, { backgroundColor: "#eff6ff" }]}>
@@ -145,70 +238,87 @@ const ScheduleManager = () => {
               <Ionicons name="people-outline" size={20} color="#ea580c" />
             </View>
             <Text style={styles.infoCardLabel}>Max Patients</Text>
-            <Text style={styles.infoCardValue}>12 / day</Text>
+            <Text style={styles.infoCardValue}>{dayAppointments.length} / day</Text>
             <TouchableOpacity style={styles.infoCardEditBtn}>
               <Text style={styles.infoCardEditText}>Change ›</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Time Slots */}
+        {/* Time Slots — all patient appointments for selected date */}
         <View style={styles.slotsSectionHeader}>
           <Text style={styles.sectionLabel}>TIME SLOTS</Text>
           <View style={styles.availBadge}>
-            <Text style={styles.availBadgeText}>{availableCount} available</Text>
+            <Text style={styles.availBadgeText}>{dayAppointments.length} booked</Text>
           </View>
         </View>
 
-        {slots.map((slot, index) => {
-          const isBreak = slot.type === "break";
+        {dayAppointments.length > 0 ? (
+          dayAppointments.map((item) => {
+            const statusInfo = getStatusStyle(item.status);
 
-          return (
-            <View
-              key={index}
-              style={[
-                styles.slotCard,
-                isBreak && styles.slotCardBreak,
-                !isBreak && !slot.enabled && styles.slotCardDisabled,
-              ]}
-            >
-              <View style={styles.slotLeft}>
-                <View style={[
-                  styles.slotIconBox,
-                  { backgroundColor: isBreak ? "#fff7ed" : slot.enabled ? "#eff6ff" : "#f1f5f9" },
-                ]}>
-                  <Ionicons
-                    name={isBreak ? "cafe-outline" : slot.enabled ? "time" : "time-outline"}
-                    size={18}
-                    color={isBreak ? "#f97316" : slot.enabled ? "#2563eb" : "#94a3b8"}
-                  />
+            return (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.slotCard}
+                onPress={() => openPatientDetails(item)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.slotLeft}>
+                  <View style={[styles.slotIconBox, { backgroundColor: "#eff6ff" }]}>
+                    <Ionicons name="time" size={18} color="#2563eb" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.slotTime}>{item.time || "—"}</Text>
+                    <View style={styles.slotPatientRow}>
+                      {item.patientImage ? (
+                        <Image source={{ uri: item.patientImage }} style={styles.slotAvatar} />
+                      ) : (
+                        <View style={styles.slotAvatarPlaceholder}>
+                          <Text style={styles.slotAvatarText}>
+                            {(item.patientName || "P").charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.slotPatientName}>
+                          {item.patientName || "Patient"}
+                        </Text>
+                        <Text style={styles.slotLabel} numberOfLines={1}>
+                          {item.reason || "General Consultation"}
+                        </Text>
+                        <View style={styles.slotMetaRow}>
+                          <Ionicons
+                            name={item.type === "Remote" ? "videocam-outline" : "business-outline"}
+                            size={11}
+                            color="#64748b"
+                          />
+                          <Text style={styles.slotMetaText}> {item.type || "In-Clinic"}</Text>
+                        </View>
+                      </View>
+                    </View>
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.slotTime, !slot.enabled && !isBreak && { color: "#94a3b8" }]}>
-                    {slot.time}
-                  </Text>
-                  <Text style={[styles.slotLabel, isBreak && { color: "#f97316" }]}>
-                    {slot.label}
-                  </Text>
-                </View>
-              </View>
 
-              {isBreak ? (
-                <TouchableOpacity style={styles.removeBreakBtn}>
-                  <Ionicons name="close" size={14} color="#ef4444" />
-                  <Text style={styles.removeBreakText}>Remove</Text>
-                </TouchableOpacity>
-              ) : (
-                <Switch
-                  value={slot.enabled}
-                  onValueChange={() => toggleSlot(index)}
-                  trackColor={{ false: "#e2e8f0", true: "#bfdbfe" }}
-                  thumbColor={slot.enabled ? "#2563eb" : "#94a3b8"}
-                />
-              )}
-            </View>
-          );
-        })}
+                <View style={[styles.appointmentStatusBadge, { backgroundColor: statusInfo.bg }]}>
+                  <Text style={[styles.appointmentStatusText, { color: statusInfo.text }]}>
+                    {statusInfo.label}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })
+        ) : (
+          <View style={styles.noAppointmentBox}>
+            <MaterialCommunityIcons name="calendar-remove-outline" size={44} color="#cbd5e1" />
+            <Text style={styles.noAppointmentTitle}>
+              {isSelectedToday ? "No appointment today" : "No appointments on this day"}
+            </Text>
+            <Text style={styles.noAppointmentSubtitle}>
+              Patient bookings will appear here as time slots.
+            </Text>
+          </View>
+        )}
 
         {/* Bottom Banner */}
         <View style={styles.banner}>
@@ -280,7 +390,25 @@ const styles = StyleSheet.create({
   statsDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
   statsRowText: { fontSize: 13, color: "#bfdbfe", fontWeight: "600" },
 
-  // Day Selector
+  // Calendar
+  calendar: {
+    borderRadius: 20,
+    paddingBottom: 10,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    backgroundColor: "#fff",
+    overflow: "hidden",
+  },
+  selectedDateText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#1e3a8a",
+    marginBottom: 22,
+    textAlign: "center",
+  },
+
+  // Section label
   sectionLabel: {
     fontSize: 10,
     fontWeight: "900",
@@ -288,35 +416,36 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     marginBottom: 12,
   },
-  daysRow: { gap: 10, paddingBottom: 4, marginBottom: 22 },
-  dayCard: {
-    width: 58,
-    paddingVertical: 12,
-    borderRadius: 16,
+
+  // Appointments empty state
+  appointmentStatusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    marginLeft: 8,
+    alignSelf: "flex-start",
+  },
+  appointmentStatusText: { fontSize: 10, fontWeight: "800" },
+  noAppointmentBox: {
     alignItems: "center",
     backgroundColor: "#fff",
-    shadowColor: "#94a3b8",
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-    position: "relative",
+    borderRadius: 18,
+    padding: 28,
+    marginBottom: 22,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
   },
-  dayCardActive: {
-    backgroundColor: "#1e3a8a",
-    shadowColor: "#1e3a8a",
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 5,
+  noAppointmentTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#1e293b",
+    marginTop: 12,
   },
-  dayShort: { fontSize: 12, fontWeight: "700", color: "#64748b", marginBottom: 6 },
-  dayNum: { fontSize: 18, fontWeight: "900", color: "#1e293b" },
-  todayDot: {
-    position: "absolute",
-    bottom: 6,
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: "#22c55e",
+  noAppointmentSubtitle: {
+    fontSize: 12,
+    color: "#94a3b8",
+    marginTop: 6,
+    textAlign: "center",
   },
 
   // Info Cards
@@ -362,24 +491,19 @@ const styles = StyleSheet.create({
   // Slot Cards
   slotCard: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     backgroundColor: "#fff",
     borderRadius: 16,
     padding: 14,
     marginBottom: 10,
+    borderWidth: 1.5,
+    borderColor: "#bfdbfe",
     shadowColor: "#94a3b8",
     shadowOpacity: 0.07,
     shadowRadius: 6,
     elevation: 2,
   },
-  slotCardBreak: {
-    backgroundColor: "#fff7ed",
-    borderWidth: 1.5,
-    borderColor: "#fed7aa",
-    borderStyle: "dashed",
-  },
-  slotCardDisabled: { opacity: 0.6 },
-  slotLeft: { flex: 1, flexDirection: "row", alignItems: "center" },
+  slotLeft: { flex: 1, flexDirection: "row", alignItems: "flex-start" },
   slotIconBox: {
     width: 38,
     height: 38,
@@ -387,21 +511,34 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
+    marginTop: 2,
   },
-  slotTime: { fontSize: 14, fontWeight: "700", color: "#1e293b", marginBottom: 3 },
-  slotLabel: { fontSize: 12, color: "#64748b", fontWeight: "500" },
-  removeBreakBtn: {
-    flexDirection: "row",
+  slotTime: { fontSize: 15, fontWeight: "800", color: "#1e3a8a", marginBottom: 10 },
+  slotPatientRow: { flexDirection: "row", alignItems: "center" },
+  slotAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    marginRight: 10,
+    borderWidth: 2,
+    borderColor: "#bfdbfe",
+  },
+  slotAvatarPlaceholder: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    marginRight: 10,
+    backgroundColor: "#eff6ff",
     alignItems: "center",
-    backgroundColor: "#fff5f5",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#fecaca",
-    gap: 4,
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#bfdbfe",
   },
-  removeBreakText: { fontSize: 12, fontWeight: "700", color: "#ef4444" },
+  slotAvatarText: { fontSize: 16, fontWeight: "800", color: "#2563eb" },
+  slotPatientName: { fontSize: 14, fontWeight: "700", color: "#0f172a", marginBottom: 2 },
+  slotLabel: { fontSize: 12, color: "#64748b", fontWeight: "500", marginBottom: 4 },
+  slotMetaRow: { flexDirection: "row", alignItems: "center" },
+  slotMetaText: { fontSize: 11, color: "#64748b", fontWeight: "500" },
 
   // Banner
   banner: {

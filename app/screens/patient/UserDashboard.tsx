@@ -32,29 +32,31 @@ const UserDashboard = () => {
   const [dbDoctors, setDbDoctors] = useState<any[]>([]);
 
   useEffect(() => {
-    const loadProfile = async () => {
-      if (!user?.uid) return;
-      try {
-        // 1. Try PatientProfile
-        const profileDoc = await getDoc(doc(db, "PatientProfile", user.uid));
-        if (profileDoc.exists()) {
-          const data = profileDoc.data();
-          setProfileName(data.name?.split(" ")[0] || "Patient");
-          setProfileAvatar(data.avatar || defaultAvatar);
-        } else {
-          // 2. Try patients (signup data)
+    if (!user?.uid) return;
+
+    const unsubscribe = onSnapshot(
+      doc(db, "PatientProfile", user.uid),
+      async (profileDoc) => {
+        try {
+          if (profileDoc.exists()) {
+            const data = profileDoc.data();
+            setProfileName(data.name?.split(" ")[0] || "Patient");
+            setProfileAvatar(data.avatar || defaultAvatar);
+            return;
+          }
+
           const signupDoc = await getDoc(doc(db, "patients", user.uid));
           if (signupDoc.exists()) {
             const data = signupDoc.data();
             setProfileName(data.name?.split(" ")[0] || "Patient");
           }
+        } catch (error) {
+          console.log("Failed to load profile", error);
         }
-      } catch (error) {
-        console.log("Failed to load profile", error);
-      }
-    };
+      },
+    );
 
-    loadProfile();
+    return unsubscribe;
   }, [user?.uid]);
 
   // Real-time unread notifications count listener
@@ -72,10 +74,9 @@ const UserDashboard = () => {
   }, [user?.uid]);
 
   useEffect(() => {
-    const fetchDoctors = async () => {
+    const unsubscribe = onSnapshot(collection(db, "DoctorProfile"), async (profilesSnap) => {
       try {
         const doctorsSnap = await getDocs(collection(db, "doctors"));
-        const profilesSnap = await getDocs(collection(db, "DoctorProfile"));
         
         const profilesMap = new Map();
         profilesSnap.forEach(doc => {
@@ -110,9 +111,9 @@ const UserDashboard = () => {
       } catch (err) {
         console.log("Failed to fetch doctors", err);
       }
-    };
+    });
 
-    fetchDoctors();
+    return unsubscribe;
   }, []);
 
   const categories = [

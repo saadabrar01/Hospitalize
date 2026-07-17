@@ -16,6 +16,34 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npx expo start
    ```
 
+## Appointment push notifications
+
+The patient booking screen sends the appointment to the FastAPI service. That
+service writes `AppointmentfromDoctor`, creates an in-app notification, and
+sends FCM to the doctor's saved device token.
+
+1. Add `EXPO_PUBLIC_API_URL` from `.env.example` to your existing `.env`, and
+   set it to your computer's LAN IPv4 address (for example,
+   `http://192.168.1.10:8000`). A real phone cannot reach `localhost`; the
+   Android emulator can use `http://10.0.2.2:8000`.
+2. In a second terminal, run:
+
+   ```bash
+   cd hospitalize-backend
+   python -m pip install -r requirements.txt
+   python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+   ```
+
+3. Confirm `http://YOUR_LAN_IP:8000/health` returns `{"status":"ok"}`.
+4. Sign in to the doctor account on an Android development build. The app asks
+   for notification permission and saves its FCM token in `doctors/{uid}`.
+   Then book an appointment from a patient account.
+
+`google-services.json` is Android app configuration; the Admin service-account
+JSON belongs only in `hospitalize-backend` and is ignored by Git. Push
+notifications are unavailable in Expo Go on Android from SDK 53 onward, so use
+a development build or a release build.
+
 In the output, you'll find options to open the app in a
 
 - [development build](https://docs.expo.dev/develop/development-builds/introduction/)

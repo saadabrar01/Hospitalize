@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { auth, db } from "../../firebaseConfig";
+import { saveTokenToFirestore } from "../../utils/notificationHelper";
 
 const SignupSC = () => {
   const [isChecked, setIsChecked] = useState(false);
@@ -107,6 +108,16 @@ const SignupSC = () => {
       const collectionName =
         selectedRole === "Doctor" ? "doctors" : "patients";
       await setDoc(doc(db, collectionName, user.uid), userData);
+
+      try {
+        await saveTokenToFirestore(
+          user.uid,
+          selectedRole === "Doctor" ? "doctors" : "patients",
+        );
+      } catch (tokenError) {
+        // The account was created successfully; token registration can retry on the next login.
+        console.warn("Could not save FCM token during signup", tokenError);
+      }
 
       alert(`${selectedRole} Registered Successfully!`);
       router.replace(

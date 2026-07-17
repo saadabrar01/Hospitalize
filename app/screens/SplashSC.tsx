@@ -1,11 +1,11 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { Animated, StyleSheet, Text, View } from "react-native";
 
 const SplashScreen = () => {
   const router = useRouter();
-  const fadeAnim = new Animated.Value(0);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     // Fade-in animation
@@ -21,7 +21,7 @@ const SplashScreen = () => {
     }, 3000);
 
     return () => clearTimeout(timer);
-  }, []);
+  }, [fadeAnim, router]);
 
   return (
     <LinearGradient colors={["#2c7bf5", "#1a5dbf"]} style={styles.container}>

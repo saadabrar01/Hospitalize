@@ -16,6 +16,10 @@ import {
   View,
 } from "react-native";
 import { db } from "../../../firebaseConfig";
+import {
+  syncPatientImageInAppointments,
+  uploadImageToCloudinary,
+} from "../../../utils/imageUpload";
 
 const defaultAvatar = "https://i.pravatar.cc/150?u=alex";
 
@@ -103,16 +107,35 @@ const PatientProfileScreen = () => {
     }
     setIsSaving(true);
     try {
+      let avatarUrl = avatar;
+      const isNewLocalPhoto =
+        avatar &&
+        (avatar.startsWith("file://") ||
+          avatar.startsWith("content://") ||
+          avatar.startsWith("ph://"));
+
+      if (isNewLocalPhoto) {
+        avatarUrl = await uploadImageToCloudinary(
+          avatar,
+          `profile-images/patients/${user.uid}`,
+        );
+        setAvatar(avatarUrl);
+      }
+
       await setDoc(doc(db, "PatientProfile", user.uid), {
+        uid: user.uid,
         name,
         email,
         phone,
         address,
         bloodGroup,
         allergies,
-        avatar,
+        avatar: avatarUrl,
         updatedAt: new Date().toISOString(),
-      });
+      }, { merge: true });
+
+      await syncPatientImageInAppointments(user.uid, avatarUrl);
+
       setIsEditing(false);
       alert("Profile updated successfully");
     } catch (error: any) {

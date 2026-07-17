@@ -13,8 +13,12 @@ import {
 } from "react-native";
 import { Calendar } from "react-native-calendars";
 import { getAuth } from "firebase/auth";
-import { doc, getDoc, addDoc, collection } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { db } from "../../../firebaseConfig";
+import {
+  defaultPatientAvatar,
+  isRemoteImageUri,
+} from "../../../utils/imageUpload";
 
 const BookingAppointment = () => {
   const router = useRouter();
@@ -74,20 +78,30 @@ const BookingAppointment = () => {
     setIsBooking(true);
     try {
       let patientName = "Anonymous Patient";
-      let patientImage = "";
-      
+      let patientImage = defaultPatientAvatar(user.uid);
+
       if (user?.uid) {
         const patientDoc = await getDoc(doc(db, "PatientProfile", user.uid));
         if (patientDoc.exists()) {
           const data = patientDoc.data();
           patientName = data.name || patientName;
-          patientImage = data.avatar || "";
+          const avatar = data.avatar || "";
+          patientImage = isRemoteImageUri(avatar)
+            ? avatar
+            : defaultPatientAvatar(user.uid);
         } else {
           const signupDoc = await getDoc(doc(db, "patients", user.uid));
           if (signupDoc.exists()) {
             patientName = signupDoc.data().name || patientName;
           }
         }
+      }
+
+      const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
+      if (!apiUrl) {
+        throw new Error(
+          "EXPO_PUBLIC_API_URL is missing. Add your computer's LAN IP to .env and restart Expo.",
+        );
       }
 
       const appointmentData = {
@@ -103,10 +117,22 @@ const BookingAppointment = () => {
         reason: reason,
         type: appointmentType,
         status: "Pending",
-        createdAt: new Date().toISOString(),
       };
 
-      await addDoc(collection(db, "AppointmentfromDoctor"), appointmentData);
+      const idToken = await user.getIdToken();
+      const response = await fetch(`${apiUrl}/book-appointment`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(appointmentData),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.detail || "Could not book the appointment.");
+      }
+
       alert("Appointment Booked Successfully!");
       router.replace("/screens/patient/UserDashboard");
     } catch (error: any) {

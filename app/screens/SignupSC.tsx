@@ -119,7 +119,6 @@ const SignupSC = () => {
         console.warn("Could not save FCM token during signup", tokenError);
       }
 
-      alert(`${selectedRole} Registered Successfully!`);
       router.replace(
         selectedRole === "Doctor"
           ? "/screens/doctor/DoctorHome"
@@ -146,6 +145,7 @@ const SignupSC = () => {
         <TextInput
           placeholder={placeholder}
           style={styles.input}
+          placeholderTextColor="#98a2b3"
           secureTextEntry={secure}
           value={value}
           onChangeText={onChangeText}
@@ -160,12 +160,14 @@ const SignupSC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 30 }}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           <View style={styles.header}>
             <Ionicons name="medical" size={28} color="#2c7bf5" />
@@ -358,7 +360,8 @@ const SignupSC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f8fbff", padding: 25 },
+  container: { flex: 1, backgroundColor: "#f8fbff" },
+  scrollContent: { padding: 25, paddingBottom: 40 },
   header: { flexDirection: "row", alignItems: "center", marginBottom: 25 },
   brandName: { fontSize: 22, fontWeight: "800", color: "#0a1931" },
   title: { fontSize: 30, fontWeight: "900", color: "#0a1931", marginBottom: 5 },
@@ -384,7 +387,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   icon: { marginRight: 10 },
-  input: { flex: 1, paddingVertical: 15, fontSize: 16 },
+  input: { flex: 1, paddingVertical: 15, fontSize: 16, color: "#0a1931" },
   checkboxContainer: {
     flexDirection: "row",
     alignItems: "flex-start",

@@ -8,13 +8,13 @@ import {
   ActivityIndicator,
   Image,
   SafeAreaView,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { db } from "../../../firebaseConfig";
 import {
   syncDoctorImageInAppointments,
@@ -141,7 +141,6 @@ const DoctorProfileScreen = () => {
         }, { merge: true });
         await syncDoctorImageInAppointments(user.uid, imageUrl);
         setIsEditing(false);
-        alert("Profile updated successfully");
       }
     } catch (error: any) {
       alert(error.message);
@@ -160,7 +159,11 @@ const DoctorProfileScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <KeyboardAwareScrollView
+        bottomOffset={24}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
@@ -382,7 +385,7 @@ const DoctorProfileScreen = () => {
             )}
           </TouchableOpacity>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 };

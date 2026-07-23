@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -61,7 +62,6 @@ const LoginSC = () => {
         console.warn("Could not save FCM token during login", tokenError);
       }
 
-      alert(`Welcome ${selectedRole}`);
       router.replace(
         selectedRole === "Doctor"
           ? "/screens/doctor/DoctorHome"
@@ -75,19 +75,25 @@ const LoginSC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
-        {/* Header Logo */}
-        <View style={styles.logoContainer}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="medical" size={24} color="#fff" />
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
+          {/* Header Logo */}
+          <View style={styles.logoContainer}>
+            <View style={styles.logoCircle}>
+              <Ionicons name="medical" size={24} color="#fff" />
+            </View>
+            <Text style={styles.brandName}>MedPulse</Text>
           </View>
-          <Text style={styles.brandName}>MedPulse</Text>
-        </View>
 
-        {/* Login Card */}
-        <View style={styles.card}>
+          {/* Login Card */}
+          <View style={styles.card}>
           <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>
             Enter your credentials to access your portal
@@ -109,6 +115,7 @@ const LoginSC = () => {
               placeholder="alex.johnson@example.com"
               style={styles.input}
               keyboardType="email-address"
+              placeholderTextColor="#98a2b3"
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
@@ -128,6 +135,7 @@ const LoginSC = () => {
               placeholder="••••••••"
               secureTextEntry={!showPassword}
               style={styles.input}
+              placeholderTextColor="#98a2b3"
               value={password}
               onChangeText={setPassword}
             />
@@ -184,14 +192,16 @@ const LoginSC = () => {
               Sign Up
             </Text>
           </Text>
-        </View>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f4f7fa", padding: 25 },
+  container: { flex: 1, backgroundColor: "#f4f7fa" },
+  scrollContent: { flexGrow: 1, padding: 25, paddingBottom: 40 },
   logoContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -249,7 +259,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   inputIcon: { marginRight: 10 },
-  input: { flex: 1, paddingVertical: 14, fontSize: 16 },
+  input: { flex: 1, paddingVertical: 14, fontSize: 16, color: "#0a1931" },
   forgotPassword: { alignSelf: "flex-end", marginBottom: 20 },
   forgotText: { color: "#2c7bf5", fontWeight: "600" },
   loginButton: {

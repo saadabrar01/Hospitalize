@@ -1,6 +1,8 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState, useEffect } from "react";
+import { getAuth } from "firebase/auth";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import React, { useEffect, useState } from "react";
 import {
   Image,
   SafeAreaView,
@@ -10,9 +12,9 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { getAuth } from "firebase/auth";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "../../../firebaseConfig";
+
+const appointmentImg = require("../../../assets/images/appointement.png");
 
 const AppointmentQueue = () => {
   const router = useRouter();
@@ -20,7 +22,9 @@ const AppointmentQueue = () => {
   const user = auth.currentUser;
 
   const [appointments, setAppointments] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<"All" | "Waiting" | "Remote">("All");
+  const [activeTab, setActiveTab] = useState<"All" | "Waiting" | "Remote">(
+    "All",
+  );
   const [stats, setStats] = useState({ total: 0, waiting: 0, remote: 0 });
 
   useEffect(() => {
@@ -28,27 +32,38 @@ const AppointmentQueue = () => {
 
     const q = query(
       collection(db, "AppointmentfromDoctor"),
-      where("doctorId", "==", user.uid)
+      where("doctorId", "==", user.uid),
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const list: any[] = [];
-      let waitingCount = 0;
-      let remoteCount = 0;
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: any[] = [];
+        let waitingCount = 0;
+        let remoteCount = 0;
 
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        list.push({ id: docSnap.id, ...data });
-        if (data.status === "Pending") waitingCount++;
-        if (data.type === "Remote") remoteCount++;
-      });
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          list.push({ id: docSnap.id, ...data });
+          if (data.status === "Pending") waitingCount++;
+          if (data.type === "Remote") remoteCount++;
+        });
 
-      list.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-      setAppointments(list);
-      setStats({ total: list.length, waiting: waitingCount, remote: remoteCount });
-    }, (error) => {
-      console.log("Failed to load appointments for queue", error);
-    });
+        list.sort(
+          (a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        );
+        setAppointments(list);
+        setStats({
+          total: list.length,
+          waiting: waitingCount,
+          remote: remoteCount,
+        });
+      },
+      (error) => {
+        console.log("Failed to load appointments for queue", error);
+      },
+    );
 
     return () => unsubscribe();
   }, [user?.uid]);
@@ -68,7 +83,7 @@ const AppointmentQueue = () => {
         status: item.status || "Pending",
         doctorName: item.doctorName || "",
         doctorSpecialty: item.doctorSpecialty || "",
-      }
+      },
     });
   };
 
@@ -80,11 +95,17 @@ const AppointmentQueue = () => {
   });
 
   const today = new Date();
-  const dateStr = today.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const dateStr = today.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
 
   const getStatusColor = (status: string) => {
-    if (status === "Pending") return { bg: "#fff7ed", text: "#ea580c", label: "WAITING" };
-    if (status === "Completed") return { bg: "#f0fdf4", text: "#16a34a", label: "DONE" };
+    if (status === "Pending")
+      return { bg: "#fff7ed", text: "#ea580c", label: "WAITING" };
+    if (status === "Completed")
+      return { bg: "#f0fdf4", text: "#16a34a", label: "DONE" };
     return { bg: "#eff6ff", text: "#2563eb", label: status?.toUpperCase() };
   };
 
@@ -107,45 +128,104 @@ const AppointmentQueue = () => {
           >
             <Ionicons name="arrow-back" size={22} color="#1e3a8a" />
           </TouchableOpacity>
-          <View>
+          <View style={styles.headerTextContainer}>
             <Text style={styles.scheduleLabel}>APPOINTMENT QUEUE</Text>
-            <Text style={styles.title}>Today&apos;s Schedule</Text>
+            <Text style={styles.title}>Today's Schedule</Text>
             <Text style={styles.dateText}>{dateStr}</Text>
           </View>
+          <Image
+            source={appointmentImg}
+            style={styles.headerImage}
+            resizeMode="contain"
+          />
         </View>
 
         {/* Stats Cards */}
         <View style={styles.statsRow}>
           <TouchableOpacity
             onPress={() => setActiveTab("All")}
-            style={[styles.statCard, styles.statCardBlue, activeTab === "All" && styles.statCardActive]}
+            style={[
+              styles.statCard,
+              styles.statCardBlue,
+              activeTab === "All" && styles.statCardActive,
+            ]}
           >
             <Text style={styles.statNumber}>{stats.total}</Text>
             <View style={styles.statLabelRow}>
-              <Ionicons name="calendar" size={13} color={activeTab === "All" ? "#bfdbfe" : "#93c5fd"} />
+              <Ionicons
+                name="calendar"
+                size={13}
+                color={activeTab === "All" ? "#bfdbfe" : "#93c5fd"}
+              />
               <Text style={styles.statLabel}> TOTAL</Text>
             </View>
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={() => setActiveTab("Waiting")}
-            style={[styles.statCard, styles.statCardOrange, activeTab === "Waiting" && styles.statCardOrangeActive]}
+            style={[
+              styles.statCard,
+              styles.statCardOrange,
+              activeTab === "Waiting" && styles.statCardOrangeActive,
+            ]}
           >
-            <Text style={[styles.statNumber, { color: activeTab === "Waiting" ? "#fff" : "#ea580c" }]}>{stats.waiting}</Text>
+            <Text
+              style={[
+                styles.statNumber,
+                { color: activeTab === "Waiting" ? "#fff" : "#ea580c" },
+              ]}
+            >
+              {stats.waiting}
+            </Text>
             <View style={styles.statLabelRow}>
-              <Ionicons name="time-outline" size={13} color={activeTab === "Waiting" ? "#fed7aa" : "#fb923c"} />
-              <Text style={[styles.statLabel, { color: activeTab === "Waiting" ? "#fed7aa" : "#ea580c" }]}> WAITING</Text>
+              <Ionicons
+                name="time-outline"
+                size={13}
+                color={activeTab === "Waiting" ? "#fed7aa" : "#fb923c"}
+              />
+              <Text
+                style={[
+                  styles.statLabel,
+                  { color: activeTab === "Waiting" ? "#fed7aa" : "#ea580c" },
+                ]}
+              >
+                {" "}
+                WAITING
+              </Text>
             </View>
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={() => setActiveTab("Remote")}
-            style={[styles.statCard, styles.statCardGreen, activeTab === "Remote" && styles.statCardGreenActive]}
+            style={[
+              styles.statCard,
+              styles.statCardGreen,
+              activeTab === "Remote" && styles.statCardGreenActive,
+            ]}
           >
-            <Text style={[styles.statNumber, { color: activeTab === "Remote" ? "#fff" : "#16a34a" }]}>{stats.remote}</Text>
+            <Text
+              style={[
+                styles.statNumber,
+                { color: activeTab === "Remote" ? "#fff" : "#16a34a" },
+              ]}
+            >
+              {stats.remote}
+            </Text>
             <View style={styles.statLabelRow}>
-              <Ionicons name="videocam-outline" size={13} color={activeTab === "Remote" ? "#bbf7d0" : "#4ade80"} />
-              <Text style={[styles.statLabel, { color: activeTab === "Remote" ? "#bbf7d0" : "#16a34a" }]}> REMOTE</Text>
+              <Ionicons
+                name="videocam-outline"
+                size={13}
+                color={activeTab === "Remote" ? "#bbf7d0" : "#4ade80"}
+              />
+              <Text
+                style={[
+                  styles.statLabel,
+                  { color: activeTab === "Remote" ? "#bbf7d0" : "#16a34a" },
+                ]}
+              >
+                {" "}
+                REMOTE
+              </Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -158,7 +238,12 @@ const AppointmentQueue = () => {
               onPress={() => setActiveTab(tab)}
               style={[styles.tabBtn, activeTab === tab && styles.tabBtnActive]}
             >
-              <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  activeTab === tab && styles.tabTextActive,
+                ]}
+              >
                 {tab}
               </Text>
             </TouchableOpacity>
@@ -168,7 +253,11 @@ const AppointmentQueue = () => {
         {/* Section Title */}
         <View style={styles.sectionRow}>
           <Text style={styles.sectionTitle}>
-            {activeTab === "All" ? "All Appointments" : activeTab === "Waiting" ? "Waiting Patients" : "Remote Sessions"}
+            {activeTab === "All"
+              ? "All Appointments"
+              : activeTab === "Waiting"
+                ? "Waiting Patients"
+                : "Remote Sessions"}
           </Text>
           <View style={styles.countBadge}>
             <Text style={styles.countText}>{filteredAppointments.length}</Text>
@@ -182,16 +271,16 @@ const AppointmentQueue = () => {
             const statusInfo = getStatusColor(item.status);
 
             return (
-              <View
-                key={item.id || index}
-                style={styles.card}
-              >
+              <View key={item.id || index} style={styles.card}>
                 {/* Card Top Row */}
                 <View style={styles.cardTop}>
                   {/* Avatar */}
                   <View style={styles.avatarContainer}>
                     {item.patientImage ? (
-                      <Image source={{ uri: item.patientImage }} style={styles.avatarImg} />
+                      <Image
+                        source={{ uri: item.patientImage }}
+                        style={styles.avatarImg}
+                      />
                     ) : (
                       <View style={styles.avatar}>
                         <Text style={styles.avatarText}>
@@ -204,14 +293,23 @@ const AppointmentQueue = () => {
 
                   {/* Info */}
                   <View style={styles.cardInfo}>
-                    <Text style={styles.patientName}>{item.patientName || "Patient"}</Text>
+                    <Text style={styles.patientName}>
+                      {item.patientName || "Patient"}
+                    </Text>
                     <Text style={styles.reasonText} numberOfLines={1}>
                       {item.reason || "General Consultation"}
                     </Text>
                     <View style={styles.metaRow}>
                       <View style={styles.typeBadge}>
-                        <Ionicons name={getTypeIcon(item.type) as any} size={11} color="#6366f1" />
-                        <Text style={styles.typeText}> {item.type || "In-Clinic"}</Text>
+                        <Ionicons
+                          name={getTypeIcon(item.type) as any}
+                          size={11}
+                          color="#6366f1"
+                        />
+                        <Text style={styles.typeText}>
+                          {" "}
+                          {item.type || "In-Clinic"}
+                        </Text>
                       </View>
                       <Text style={styles.dotSep}>•</Text>
                       <Text style={styles.timeText}>{item.time || "—"}</Text>
@@ -219,8 +317,15 @@ const AppointmentQueue = () => {
                   </View>
 
                   {/* Status Badge */}
-                  <View style={[styles.statusBadge, { backgroundColor: statusInfo.bg }]}>
-                    <Text style={[styles.statusText, { color: statusInfo.text }]}>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      { backgroundColor: statusInfo.bg },
+                    ]}
+                  >
+                    <Text
+                      style={[styles.statusText, { color: statusInfo.text }]}
+                    >
                       {statusInfo.label}
                     </Text>
                   </View>
@@ -230,9 +335,12 @@ const AppointmentQueue = () => {
                 <View style={styles.cardMeta}>
                   <Ionicons name="calendar-outline" size={13} color="#94a3b8" />
                   <Text style={styles.cardMetaText}> {item.date || "—"}</Text>
-                  <Text style={styles.dotSep}>  •  </Text>
+                  <Text style={styles.dotSep}> • </Text>
                   <Ionicons name="location-outline" size={13} color="#94a3b8" />
-                  <Text style={styles.cardMetaText}> {item.type === "Remote" ? "Telehealth" : "Clinic Visit"}</Text>
+                  <Text style={styles.cardMetaText}>
+                    {" "}
+                    {item.type === "Remote" ? "Telehealth" : "Clinic Visit"}
+                  </Text>
                 </View>
 
                 {/* Divider */}
@@ -247,14 +355,17 @@ const AppointmentQueue = () => {
                     <Ionicons name="person-outline" size={15} color="#2563eb" />
                     <Text style={styles.detailBtnText}> Details</Text>
                   </TouchableOpacity>
-
                 </View>
               </View>
             );
           })
         ) : (
           <View style={styles.emptyState}>
-            <MaterialCommunityIcons name="calendar-check-outline" size={60} color="#cbd5e1" />
+            <MaterialCommunityIcons
+              name="calendar-check-outline"
+              size={60}
+              color="#cbd5e1"
+            />
             <Text style={styles.emptyTitle}>No Appointments</Text>
             <Text style={styles.emptyText}>
               {activeTab === "All"
@@ -275,10 +386,17 @@ const styles = StyleSheet.create({
   // Header
   header: {
     flexDirection: "row",
-    justifyContent: "flex-start",
+    justifyContent: "space-between",
     alignItems: "center",
     gap: 12,
     marginBottom: 24,
+  },
+  headerTextContainer: {
+    flex: 1,
+  },
+  headerImage: {
+    width: 50,
+    height: 50,
   },
   scheduleLabel: {
     fontSize: 11,
@@ -305,11 +423,24 @@ const styles = StyleSheet.create({
   },
   statCardBlue: { backgroundColor: "#1e3a8a" },
   statCardActive: { backgroundColor: "#1d4ed8" },
-  statCardOrange: { backgroundColor: "#fff7ed", borderWidth: 1, borderColor: "#fed7aa" },
+  statCardOrange: {
+    backgroundColor: "#fff7ed",
+    borderWidth: 1,
+    borderColor: "#fed7aa",
+  },
   statCardOrangeActive: { backgroundColor: "#ea580c" },
-  statCardGreen: { backgroundColor: "#f0fdf4", borderWidth: 1, borderColor: "#bbf7d0" },
+  statCardGreen: {
+    backgroundColor: "#f0fdf4",
+    borderWidth: 1,
+    borderColor: "#bbf7d0",
+  },
   statCardGreenActive: { backgroundColor: "#16a34a" },
-  statNumber: { fontSize: 28, fontWeight: "800", color: "#fff", marginBottom: 4 },
+  statNumber: {
+    fontSize: 28,
+    fontWeight: "800",
+    color: "#fff",
+    marginBottom: 4,
+  },
   statLabelRow: { flexDirection: "row", alignItems: "center" },
   statLabel: { fontSize: 10, fontWeight: "700", color: "#bfdbfe" },
 
@@ -321,15 +452,31 @@ const styles = StyleSheet.create({
     padding: 4,
     marginBottom: 20,
   },
-  tabBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: "center" },
-  tabBtnActive: { backgroundColor: "#fff", shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 4, elevation: 2 },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  tabBtnActive: {
+    backgroundColor: "#fff",
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
   tabText: { fontSize: 13, fontWeight: "600", color: "#64748b" },
   tabTextActive: { color: "#0f172a", fontWeight: "700" },
 
   // Section
   sectionRow: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#1e293b", flex: 1 },
-  countBadge: { backgroundColor: "#1e3a8a", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
+  countBadge: {
+    backgroundColor: "#1e3a8a",
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 20,
+  },
   countText: { color: "#fff", fontSize: 12, fontWeight: "700" },
 
   // Cards
@@ -376,7 +523,12 @@ const styles = StyleSheet.create({
     borderColor: "#fff",
   },
   cardInfo: { flex: 1 },
-  patientName: { fontSize: 16, fontWeight: "700", color: "#0f172a", marginBottom: 3 },
+  patientName: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#0f172a",
+    marginBottom: 3,
+  },
   reasonText: { fontSize: 13, color: "#64748b", marginBottom: 5 },
   metaRow: { flexDirection: "row", alignItems: "center" },
   typeBadge: {
@@ -434,8 +586,18 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     marginTop: 10,
   },
-  emptyTitle: { fontSize: 18, fontWeight: "700", color: "#1e293b", marginTop: 16 },
-  emptyText: { fontSize: 13, color: "#94a3b8", marginTop: 6, textAlign: "center" },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#1e293b",
+    marginTop: 16,
+  },
+  emptyText: {
+    fontSize: 13,
+    color: "#94a3b8",
+    marginTop: 6,
+    textAlign: "center",
+  },
 });
 
 export default AppointmentQueue;

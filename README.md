@@ -1,6 +1,8 @@
-# Welcome to your Expo app 👋
+# Hospitalize
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A cross-platform healthcare app connecting patients and doctors through seamless appointment booking, real-time queue management, and secure medical records.
+
+Patients explore specialists and book appointments with push notifications, while doctors manage schedules, track consultations, and review patient history. Built with React Native, Firebase, and FastAPI for reliable, offline-capable healthcare access.
 
 ## Get started
 

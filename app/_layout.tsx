@@ -5,36 +5,77 @@ import {
   ThemeProvider,
 } from "@react-navigation/native";
 import { Stack, useRouter } from "expo-router";
-import { useCallback, useEffect } from "react";
+import { KeyboardProvider } from "react-native-keyboard-controller";
+import { useCallback, useEffect, useState } from "react";
 import "react-native-reanimated";
+import { getAuth } from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../firebaseConfig";
 import {
   setupForegroundNotificationListener,
   setupNotificationOpenListener,
+  handleInitialNotification,
 } from "../utils/notificationHelper";
+import { useLastNotificationResponse } from "expo-notifications";
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const router = useRouter();
-  const openAppointmentQueue = useCallback(
+  const [userRole, setUserRole] = useState<"Doctor" | "Patient" | null>(null);
+  const lastResponse = useLastNotificationResponse();
+
+  const user = getAuth().currentUser;
+
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    (async () => {
+      try {
+        const doctorDoc = await getDoc(doc(db, "doctors", user.uid));
+        if (doctorDoc.exists()) {
+          setUserRole("Doctor");
+          return;
+        }
+        const patientDoc = await getDoc(doc(db, "patients", user.uid));
+        if (patientDoc.exists()) {
+          setUserRole("Patient");
+        }
+      } catch (error) {
+        console.warn("Could not determine user role", error);
+      }
+    })();
+  }, [user?.uid]);
+
+  const handleNotificationTap = useCallback(
     (_appointmentId?: string) => {
-      router.push("/screens/doctor/AppointmentQueue");
+      if (userRole === "Doctor") {
+        router.push("/screens/doctor/AppointmentQueue");
+      } else {
+        router.push("/screens/patient/UserDashboard");
+      }
     },
-    [router],
+    [router, userRole],
   );
 
   useEffect(
-    () => setupForegroundNotificationListener(openAppointmentQueue),
-    [openAppointmentQueue],
+    () => setupForegroundNotificationListener(handleNotificationTap),
+    [handleNotificationTap],
   );
   useEffect(
-    () => setupNotificationOpenListener(openAppointmentQueue),
-    [openAppointmentQueue],
+    () => setupNotificationOpenListener(handleNotificationTap),
+    [handleNotificationTap],
   );
+
+  useEffect(() => {
+    if (lastResponse && userRole) {
+      handleInitialNotification(lastResponse, handleNotificationTap);
+    }
+  }, [lastResponse, userRole, handleNotificationTap]);
 
   return (
-    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-      <Stack screenOptions={{ headerShown: false }}>
-        {/* Yahan hum ne sirf main screens define karni hain */}
+    <KeyboardProvider>
+      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+        <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="screens/SplashSC" />
         <Stack.Screen name="screens/OnboardingSC" />
@@ -53,7 +94,9 @@ export default function RootLayout() {
         <Stack.Screen name="screens/doctor/PrescriptionForm" />
         <Stack.Screen name="screens/doctor/ScheduleManager" />
         <Stack.Screen name="screens/doctor/DoctorProfileScreen" />
-      </Stack>
-    </ThemeProvider>
+        <Stack.Screen name="screens/doctor/DoctorNotificationsScreen" />
+        </Stack>
+      </ThemeProvider>
+    </KeyboardProvider>
   );
 }

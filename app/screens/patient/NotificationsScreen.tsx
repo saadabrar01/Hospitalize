@@ -111,7 +111,7 @@ const NotificationsScreen = () => {
   };
 
   const handleNotificationPress = (item: Notification) => {
-    if (item.type !== "prescription" || !item.prescriptionId) return;
+    if (!item.prescriptionId) return;
 
     router.push({
       pathname: "/screens/patient/PrescriptionDetails",
@@ -173,9 +173,14 @@ const NotificationsScreen = () => {
                 <View style={styles.contentBox}>
                   <Text style={styles.cardTitle}>{item.title}</Text>
                   <Text style={styles.cardMessage}>{item.message}</Text>
-                  <Text style={styles.cardTime}>
-                    {formatNotificationTime(item.createdAt)}
-                  </Text>
+                  <View style={styles.cardFooter}>
+                    <Text style={styles.cardTime}>
+                      {formatNotificationTime(item.createdAt)}
+                    </Text>
+                    {item.prescriptionId ? (
+                      <Text style={styles.viewPrescriptionText}>View Prescription ›</Text>
+                    ) : null}
+                  </View>
                 </View>
               </TouchableOpacity>
             );
@@ -245,6 +250,17 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 15, fontWeight: "700", color: "#0a1931", marginBottom: 4 },
   cardMessage: { fontSize: 13, color: "#475467", lineHeight: 18, marginBottom: 8 },
   cardTime: { fontSize: 11, color: "#94a3b8", fontWeight: "600" },
+  cardFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  viewPrescriptionText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#2563eb",
+  },
 
   // Empty State
   emptyState: {

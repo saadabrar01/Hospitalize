@@ -48,7 +48,8 @@ const PortalSelectionSC = () => {
       {/* Main Text */}
       <Text style={styles.title}>Select Your Portal</Text>
       <Text style={styles.subtitle}>
-        Choose your path to get started with professional health services.
+        Easily select your preferred doctor and manage your health journey
+        through our intuitive portal
       </Text>
 
       {/* Patient Portal */}
@@ -185,7 +186,7 @@ const styles = StyleSheet.create({
   cardTitleDoctor: { fontSize: 18, fontWeight: "700", color: "#fff" },
   cardDesc: { fontSize: 14, color: "#667085", marginTop: 4 },
   cardDescDoctor: { fontSize: 14, color: "#d1d9e6", marginTop: 4 },
-  footer: { marginTop: 12, alignItems: "center", marginBottom: 20 },
+  footer: { marginTop: 12, alignItems: "center", marginBottom: 30 },
   newAccount: { fontSize: 15, color: "#667085" },
   link: { color: "#2c7bf5", fontWeight: "bold" },
   actionBox: {

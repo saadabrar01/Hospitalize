@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -19,9 +20,15 @@ const ForgotPasswordSC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
@@ -78,13 +85,15 @@ const ForgotPasswordSC = () => {
         </View>
 
         <Text style={styles.copyright}>© 2026 MedPulse Medical Systems.</Text>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f8fbff", padding: 25 },
+  container: { flex: 1, backgroundColor: "#f8fbff" },
+  scrollContent: { flexGrow: 1, padding: 25, paddingBottom: 40 },
   header: {
     flexDirection: "row",
     alignItems: "center",

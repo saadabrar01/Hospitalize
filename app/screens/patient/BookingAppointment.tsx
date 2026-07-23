@@ -2,9 +2,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Image,
+  Platform,
   SafeAreaView,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -13,12 +16,20 @@ import {
 } from "react-native";
 import { Calendar } from "react-native-calendars";
 import { getAuth } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+} from "firebase/firestore";
 import { db } from "../../../firebaseConfig";
 import {
   defaultPatientAvatar,
   isRemoteImageUri,
 } from "../../../utils/imageUpload";
+import { sendDirectPush } from "../../../utils/directPush";
 
 const BookingAppointment = () => {
   const router = useRouter();
@@ -42,11 +53,13 @@ const BookingAppointment = () => {
     awards?: string;
     availability?: string;
   }>();
+
   const [selected, setSelected] = useState("");
   const [selectedTime, setSelectedTime] = useState("09:00 AM");
   const [reason, setReason] = useState("");
   const [isBooking, setIsBooking] = useState(false);
   const [appointmentType, setAppointmentType] = useState<"In-Clinic" | "Remote">("In-Clinic");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const doctor = {
     id: params.id?.toString() || "1",
@@ -68,75 +81,90 @@ const BookingAppointment = () => {
 
   const handleConfirmBooking = async () => {
     if (!selected) {
-      alert("Please select a date");
+      setErrorMsg("Please select a date for your appointment");
       return;
     }
     if (!user) {
-      alert("Please login to book an appointment");
+      setErrorMsg("Please login to book an appointment");
       return;
     }
+    setErrorMsg("");
     setIsBooking(true);
     try {
+      // ── Step 1: Patient ka naam aur image Firestore se lo ──
       let patientName = "Anonymous Patient";
       let patientImage = defaultPatientAvatar(user.uid);
 
-      if (user?.uid) {
-        const patientDoc = await getDoc(doc(db, "PatientProfile", user.uid));
-        if (patientDoc.exists()) {
-          const data = patientDoc.data();
-          patientName = data.name || patientName;
-          const avatar = data.avatar || "";
-          patientImage = isRemoteImageUri(avatar)
-            ? avatar
-            : defaultPatientAvatar(user.uid);
-        } else {
-          const signupDoc = await getDoc(doc(db, "patients", user.uid));
-          if (signupDoc.exists()) {
-            patientName = signupDoc.data().name || patientName;
-          }
+      const patientDoc = await getDoc(doc(db, "PatientProfile", user.uid));
+      if (patientDoc.exists()) {
+        const data = patientDoc.data();
+        patientName = data.name || patientName;
+        const avatar = data.avatar || "";
+        patientImage = isRemoteImageUri(avatar)
+          ? avatar
+          : defaultPatientAvatar(user.uid);
+      } else {
+        const signupDoc = await getDoc(doc(db, "patients", user.uid));
+        if (signupDoc.exists()) {
+          patientName = signupDoc.data().name || patientName;
         }
       }
 
-      const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
-      if (!apiUrl) {
-        throw new Error(
-          "EXPO_PUBLIC_API_URL is missing. Add your computer's LAN IP to .env and restart Expo.",
-        );
-      }
-
-      const appointmentData = {
+      // ── Step 2: Appointment directly Firestore mein save karo ──
+      await addDoc(collection(db, "AppointmentfromDoctor"), {
         doctorId: doctor.id,
         doctorName: doctor.name,
         doctorSpecialty: doctor.specialty,
         doctorImage: doctor.image,
         patientId: user.uid,
-        patientName: patientName,
-        patientImage: patientImage,
+        patientName,
+        patientImage,
         date: selected,
         time: selectedTime,
-        reason: reason,
+        reason,
         type: appointmentType,
         status: "Pending",
-      };
-
-      const idToken = await user.getIdToken();
-      const response = await fetch(`${apiUrl}/book-appointment`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify(appointmentData),
+        createdAt: serverTimestamp(),
       });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(result?.detail || "Could not book the appointment.");
+
+      // ── Step 3: Doctor ka FCM token Firestore se lo ──
+      const doctorDoc = await getDoc(doc(db, "doctors", doctor.id));
+      if (doctorDoc.exists()) {
+        const doctorData = doctorDoc.data();
+        const fcmTokens: string[] = doctorData?.fcmTokens ?? [];
+
+        // ── Step 4: Cloud Function ke zariye push bhejo ──
+        for (const token of fcmTokens) {
+          await sendDirectPush({
+            token,
+            title: "New Appointment Booked",
+            body: `${patientName} ne ${selected} ko ${selectedTime} ka appointment book kiya`,
+            extra: {
+              route: "appointment-queue",
+              doctorId: doctor.id,
+            },
+          });
+        }
       }
 
-      alert("Appointment Booked Successfully!");
+      // ── Step 5: Doctor ke liye in-app notification save karo ──
+      await setDoc(doc(db, "notifications", `appt-${Date.now()}`), {
+        doctorId: doctor.id,
+        type: "new-appointment",
+        title: "New Appointment Booked",
+        message: `${patientName} booked an appointment on ${selected} at ${selectedTime}`,
+        status: "unread",
+        patientId: user.uid,
+        patientName,
+        appointmentDate: selected,
+        appointmentTime: selectedTime,
+        createdAt: new Date().toISOString(),
+      });
+
+      // Directly navigate without success alert popup
       router.replace("/screens/patient/UserDashboard");
     } catch (error: any) {
-      alert("Booking failed: " + error.message);
+      setErrorMsg("Booking failed: " + (error.message || "Something went wrong"));
     } finally {
       setIsBooking(false);
     }
@@ -153,131 +181,191 @@ const BookingAppointment = () => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />
+
+      {/* Header with Top Margin */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backBtn}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="chevron-back" size={22} color="#0f172a" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle}>Book Appointment</Text>
+          <Text style={styles.headerSubtitle}>Schedule a consultation with your doctor</Text>
+        </View>
+      </View>
+
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: 50, paddingTop: 10 }}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color="#0a1931" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Book Appointment</Text>
-            <Text style={styles.headerSubtitle}>Choose a date and time</Text>
-          </View>
-        </View>
-
         {/* Doctor Info Card */}
         <View style={styles.docCard}>
           {doctor.image ? (
             <Image source={{ uri: doctor.image }} style={styles.avatarImage} />
           ) : (
-            <View style={styles.avatarPlaceholder} />
+            <View style={styles.avatarPlaceholder}>
+              <Ionicons name="person" size={32} color="#94a3b8" />
+            </View>
           )}
           <View style={{ flex: 1 }}>
             <Text style={styles.docName}>{doctor.name}</Text>
             <Text style={styles.docSpec}>{doctor.specialty}</Text>
-            <View style={styles.ratingBadge}>
-              <Ionicons name="star" size={12} color="#f59e0b" />
-              <Text style={styles.ratingText}>
-                {doctor.rating} • {doctor.clinic}
+            <View style={styles.docMetaRow}>
+              <View style={styles.ratingBadge}>
+                <Ionicons name="star" size={12} color="#f59e0b" />
+                <Text style={styles.ratingText}>{doctor.rating}</Text>
+              </View>
+              <Text style={styles.clinicText} numberOfLines={1}>
+                📍 {doctor.hospital || doctor.clinic}
               </Text>
             </View>
           </View>
         </View>
 
+        {/* Validation error message if any */}
+        {errorMsg ? (
+          <View style={styles.errorBox}>
+            <Ionicons name="alert-circle-outline" size={18} color="#ef4444" />
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          </View>
+        ) : null}
+
         {/* Date Selection */}
-        <Text style={styles.sectionTitle}>Select Date</Text>
-        <Calendar
-          onDayPress={(day: any) => setSelected(day.dateString)}
-          markedDates={{
-            [selected]: {
-              selected: true,
-              disableTouchEvent: true,
-              selectedColor: "#2c7bf5",
-            },
-          }}
-          theme={{
-            todayTextColor: "#2c7bf5",
-            selectedDayBackgroundColor: "#2c7bf5",
-            selectedDayTextColor: "#ffffff",
-            arrowColor: "#2c7bf5",
-            textMonthFontWeight: "bold",
-          }}
-          style={styles.calendar}
-        />
+        <View style={styles.sectionHeader}>
+          <Ionicons name="calendar-outline" size={20} color="#2563eb" />
+          <Text style={styles.sectionTitle}>Select Date</Text>
+        </View>
+        <View style={styles.calendarContainer}>
+          <Calendar
+            onDayPress={(day: any) => {
+              setSelected(day.dateString);
+              setErrorMsg("");
+            }}
+            markedDates={{
+              [selected]: {
+                selected: true,
+                disableTouchEvent: true,
+                selectedColor: "#2563eb",
+              },
+            }}
+            theme={{
+              backgroundColor: "#ffffff",
+              calendarBackground: "#ffffff",
+              todayTextColor: "#2563eb",
+              selectedDayBackgroundColor: "#2563eb",
+              selectedDayTextColor: "#ffffff",
+              arrowColor: "#2563eb",
+              textMonthFontWeight: "700",
+              textDayHeaderFontWeight: "600",
+              monthTextColor: "#0f172a",
+            }}
+            style={styles.calendar}
+          />
+        </View>
 
         {/* Time Selection */}
-        <Text style={styles.sectionTitle}>Available Time Slots</Text>
+        <View style={styles.sectionHeader}>
+          <Ionicons name="time-outline" size={20} color="#2563eb" />
+          <Text style={styles.sectionTitle}>Available Time Slots</Text>
+        </View>
         <View style={styles.timeGrid}>
-          {timeSlots.map((time) => (
-            <TouchableOpacity
-              key={time}
-              onPress={() => setSelectedTime(time)}
-              style={[
-                styles.timeBtn,
-                selectedTime === time && styles.selectedTime,
-              ]}
-            >
-              <Text
+          {timeSlots.map((time) => {
+            const isSelected = selectedTime === time;
+            return (
+              <TouchableOpacity
+                key={time}
+                onPress={() => setSelectedTime(time)}
+                activeOpacity={0.7}
                 style={[
-                  styles.timeText,
-                  selectedTime === time && styles.selectedTimeText,
+                  styles.timeBtn,
+                  isSelected && styles.selectedTime,
                 ]}
               >
-                {time}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Ionicons
+                  name="alarm-outline"
+                  size={15}
+                  color={isSelected ? "#ffffff" : "#64748b"}
+                  style={{ marginRight: 4 }}
+                />
+                <Text
+                  style={[
+                    styles.timeText,
+                    isSelected && styles.selectedTimeText,
+                  ]}
+                >
+                  {time}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* Appointment Type */}
-        <Text style={styles.sectionTitle}>Appointment Type</Text>
-        <View style={{ flexDirection: "row", marginHorizontal: 20, gap: 12, marginBottom: 15 }}>
+        <View style={styles.sectionHeader}>
+          <Ionicons name="options-outline" size={20} color="#2563eb" />
+          <Text style={styles.sectionTitle}>Appointment Mode</Text>
+        </View>
+        <View style={styles.typeContainer}>
           <TouchableOpacity
             onPress={() => setAppointmentType("In-Clinic")}
-            style={{
-              flex: 1,
-              paddingVertical: 12,
-              borderRadius: 12,
-              backgroundColor: appointmentType === "In-Clinic" ? "#2c7bf5" : "#fff",
-              borderWidth: 1,
-              borderColor: "#e6edf7",
-              alignItems: "center",
-            }}
+            activeOpacity={0.7}
+            style={[
+              styles.typeCard,
+              appointmentType === "In-Clinic" && styles.selectedTypeCard,
+            ]}
           >
-            <Text style={{ fontWeight: "600", color: appointmentType === "In-Clinic" ? "#fff" : "#475467" }}>
+            <View style={[styles.typeIconBg, appointmentType === "In-Clinic" && styles.selectedTypeIconBg]}>
+              <Ionicons
+                name="medical"
+                size={20}
+                color={appointmentType === "In-Clinic" ? "#ffffff" : "#2563eb"}
+              />
+            </View>
+            <Text style={[styles.typeText, appointmentType === "In-Clinic" && styles.selectedTypeText]}>
               In-Clinic
             </Text>
+            <Text style={[styles.typeSubtext, appointmentType === "In-Clinic" && styles.selectedTypeSubtext]}>
+              Visit center in person
+            </Text>
           </TouchableOpacity>
+
           <TouchableOpacity
             onPress={() => setAppointmentType("Remote")}
-            style={{
-              flex: 1,
-              paddingVertical: 12,
-              borderRadius: 12,
-              backgroundColor: appointmentType === "Remote" ? "#2c7bf5" : "#fff",
-              borderWidth: 1,
-              borderColor: "#e6edf7",
-              alignItems: "center",
-            }}
+            activeOpacity={0.7}
+            style={[
+              styles.typeCard,
+              appointmentType === "Remote" && styles.selectedTypeCard,
+            ]}
           >
-            <Text style={{ fontWeight: "600", color: appointmentType === "Remote" ? "#fff" : "#475467" }}>
-              Remote (Telehealth)
+            <View style={[styles.typeIconBg, appointmentType === "Remote" && styles.selectedTypeIconBg]}>
+              <Ionicons
+                name="videocam"
+                size={20}
+                color={appointmentType === "Remote" ? "#ffffff" : "#2563eb"}
+              />
+            </View>
+            <Text style={[styles.typeText, appointmentType === "Remote" && styles.selectedTypeText]}>
+              Telehealth
+            </Text>
+            <Text style={[styles.typeSubtext, appointmentType === "Remote" && styles.selectedTypeSubtext]}>
+              Online video consultation
             </Text>
           </TouchableOpacity>
         </View>
 
         {/* Reason */}
-        <Text style={styles.sectionTitle}>Reason for Visit</Text>
+        <View style={styles.sectionHeader}>
+          <Ionicons name="document-text-outline" size={20} color="#2563eb" />
+          <Text style={styles.sectionTitle}>Reason for Visit</Text>
+        </View>
         <TextInput
           style={styles.input}
-          placeholder="Briefly explain your symptoms..."
-          placeholderTextColor="#a0a0a0"
+          placeholder="Briefly explain your symptoms or purpose of visit..."
+          placeholderTextColor="#94a3b8"
           multiline
           textAlignVertical="top"
           value={reason}
@@ -285,15 +373,23 @@ const BookingAppointment = () => {
         />
 
         {/* Confirm Button */}
-        <TouchableOpacity 
-          style={styles.confirmBtn} 
-          activeOpacity={0.8} 
+        <TouchableOpacity
+          style={[styles.confirmBtn, isBooking && styles.confirmBtnDisabled]}
+          activeOpacity={0.8}
           onPress={handleConfirmBooking}
           disabled={isBooking}
         >
-          <Text style={styles.confirmText}>
-            {isBooking ? "Confirming..." : "Confirm Booking"}
-          </Text>
+          {isBooking ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <ActivityIndicator size="small" color="#ffffff" />
+              <Text style={styles.confirmText}>Booking Appointment...</Text>
+            </View>
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={styles.confirmText}>Confirm Booking</Text>
+              <Ionicons name="arrow-forward" size={18} color="#ffffff" />
+            </View>
+          )}
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -301,128 +397,282 @@ const BookingAppointment = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f4f8ff" },
+  container: {
+    flex: 1,
+    backgroundColor: "#f8fafc",
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 10,
+    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight || 24) + 12 : 16,
+    paddingBottom: 16,
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+    shadowColor: "#0f172a",
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   backBtn: {
-    backgroundColor: "#fff",
-    padding: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#e5ecf7",
-    marginRight: 12,
+    backgroundColor: "#f1f5f9",
+    padding: 10,
+    borderRadius: 14,
+    marginRight: 14,
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: "800",
-    color: "#0a1931",
+    color: "#0f172a",
   },
   headerSubtitle: {
     fontSize: 13,
-    color: "#667085",
+    color: "#64748b",
     marginTop: 2,
   },
   docCard: {
     flexDirection: "row",
     marginHorizontal: 20,
-    marginBottom: 25,
+    marginTop: 10,
+    marginBottom: 20,
     padding: 16,
-    backgroundColor: "#fff",
+    backgroundColor: "#ffffff",
     borderRadius: 20,
     alignItems: "center",
-    shadowColor: "#2c7bf5",
-    shadowOpacity: 0.08,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    shadowColor: "#2563eb",
+    shadowOpacity: 0.06,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
   avatarPlaceholder: {
-    width: 65,
-    height: 65,
+    width: 68,
+    height: 68,
     borderRadius: 20,
-    backgroundColor: "#eef2f6",
-    marginRight: 15,
+    backgroundColor: "#f1f5f9",
+    marginRight: 14,
+    justifyContent: "center",
+    alignItems: "center",
   },
   avatarImage: {
-    width: 65,
-    height: 65,
+    width: 68,
+    height: 68,
     borderRadius: 20,
-    marginRight: 15,
+    marginRight: 14,
   },
-  docName: { fontSize: 18, fontWeight: "bold", color: "#0a1931" },
-  docSpec: { color: "#667085", marginTop: 4, marginBottom: 6 },
+  docName: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#0f172a",
+  },
+  docSpec: {
+    fontSize: 14,
+    color: "#2563eb",
+    fontWeight: "600",
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  docMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   ratingBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fffbeb",
+    backgroundColor: "#fef3c7",
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: 8,
-    alignSelf: "flex-start",
   },
   ratingText: {
     fontSize: 12,
-    marginLeft: 4,
-    color: "#92400e",
+    marginLeft: 3,
+    color: "#b45309",
+    fontWeight: "700",
+  },
+  clinicText: {
+    fontSize: 12,
+    color: "#64748b",
+    flex: 1,
+  },
+  errorBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fef2f2",
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    marginHorizontal: 20,
+    marginBottom: 16,
+    padding: 12,
+    borderRadius: 14,
+    gap: 8,
+  },
+  errorText: {
+    color: "#dc2626",
+    fontSize: 13,
     fontWeight: "600",
+    flex: 1,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 20,
+    marginTop: 14,
+    marginBottom: 10,
+    gap: 8,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "700",
+    color: "#0f172a",
+  },
+  calendarContainer: {
     marginHorizontal: 20,
     marginBottom: 12,
-    marginTop: 6,
-    color: "#1a1c1e",
+    borderRadius: 20,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    backgroundColor: "#ffffff",
+    shadowColor: "#0f172a",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
   calendar: {
-    marginHorizontal: 20,
     borderRadius: 20,
-    paddingBottom: 10,
-    borderWidth: 1,
-    borderColor: "#e8eef8",
-    backgroundColor: "#fff",
+    paddingBottom: 6,
   },
-  timeGrid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: 16 },
+  timeGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    marginHorizontal: 16,
+    marginBottom: 12,
+  },
   timeBtn: {
-    width: "29%",
+    width: "30%",
+    flexDirection: "row",
     paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: "#fff",
+    borderRadius: 14,
+    backgroundColor: "#ffffff",
     borderWidth: 1,
-    borderColor: "#e6edf7",
+    borderColor: "#e2e8f0",
     alignItems: "center",
-    margin: 6,
+    justifyContent: "center",
+    margin: "1.66%",
+    shadowColor: "#0f172a",
+    shadowOpacity: 0.02,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  selectedTime: { backgroundColor: "#2c7bf5", borderColor: "#2c7bf5" },
-  timeText: { fontWeight: "600", color: "#475467" },
-  selectedTimeText: { color: "#fff" },
+  selectedTime: {
+    backgroundColor: "#2563eb",
+    borderColor: "#2563eb",
+    shadowColor: "#2563eb",
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  timeText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#475569",
+  },
+  selectedTimeText: {
+    color: "#ffffff",
+    fontWeight: "700",
+  },
+  typeContainer: {
+    flexDirection: "row",
+    marginHorizontal: 20,
+    gap: 12,
+    marginBottom: 12,
+  },
+  typeCard: {
+    flex: 1,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "flex-start",
+  },
+  selectedTypeCard: {
+    backgroundColor: "#2563eb",
+    borderColor: "#2563eb",
+    shadowColor: "#2563eb",
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  typeIconBg: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "#eff6ff",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  selectedTypeIconBg: {
+    backgroundColor: "rgba(255, 255, 255, 0.2)",
+  },
+  typeText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0f172a",
+  },
+  selectedTypeText: {
+    color: "#ffffff",
+  },
+  typeSubtext: {
+    fontSize: 11,
+    color: "#64748b",
+    marginTop: 2,
+  },
+  selectedTypeSubtext: {
+    color: "rgba(255, 255, 255, 0.8)",
+  },
   input: {
     marginHorizontal: 20,
-    backgroundColor: "#fff",
-    height: 110,
+    backgroundColor: "#ffffff",
+    minHeight: 100,
     borderRadius: 16,
-    padding: 16,
+    padding: 14,
     borderWidth: 1,
-    borderColor: "#e6edf7",
-    marginTop: 5,
+    borderColor: "#e2e8f0",
+    fontSize: 14,
+    color: "#0f172a",
+    marginBottom: 20,
   },
   confirmBtn: {
-    margin: 20,
-    backgroundColor: "#2c7bf5",
-    paddingVertical: 18,
+    marginHorizontal: 20,
+    marginTop: 6,
+    backgroundColor: "#2563eb",
+    paddingVertical: 16,
     borderRadius: 16,
     alignItems: "center",
-    shadowColor: "#2c7bf5",
-    shadowOpacity: 0.25,
+    justifyContent: "center",
+    shadowColor: "#2563eb",
+    shadowOpacity: 0.3,
     shadowRadius: 10,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
   },
-  confirmText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  confirmBtnDisabled: {
+    backgroundColor: "#93c5fd",
+  },
+  confirmText: {
+    color: "#ffffff",
+    fontWeight: "700",
+    fontSize: 16,
+  },
 });
 
 export default BookingAppointment;
+

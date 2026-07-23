@@ -43,6 +43,7 @@ const DoctorHome = () => {
   const [image, setImage] = useState("https://i.pravatar.cc/100?u=doctor");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [stats, setStats] = useState({ total: 0, pending: 0, completed: 0 });
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -95,6 +96,20 @@ const DoctorHome = () => {
 
       setAppointments(list);
       setStats({ total: list.length, pending, completed });
+    });
+  }, [user?.uid]);
+
+  React.useEffect(() => {
+    if (!user?.uid) return;
+
+    const notifQuery = query(
+      collection(db, "notifications"),
+      where("doctorId", "==", user.uid),
+      where("status", "==", "unread"),
+    );
+
+    return onSnapshot(notifQuery, (snapshot) => {
+      setUnreadCount(snapshot.size);
     });
   }, [user?.uid]);
 
@@ -160,12 +175,27 @@ const DoctorHome = () => {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
           <Text style={styles.title}>Home</Text>
-          <TouchableOpacity
-            style={styles.profileCircle}
-            onPress={() => router.push("/screens/doctor/DoctorProfileScreen")}
-          >
-            <Image source={{ uri: image }} style={styles.profileImage} />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.notifBtn}
+              onPress={() => router.push("/screens/doctor/DoctorNotificationsScreen")}
+            >
+              <Ionicons name="notifications-outline" size={22} color="#1e293b" />
+              {unreadCount > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.profileCircle}
+              onPress={() => router.push("/screens/doctor/DoctorProfileScreen")}
+            >
+              <Image source={{ uri: image }} style={styles.profileImage} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <Text style={styles.dateText}>{todayLabel}</Text>
@@ -251,7 +281,29 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f4f7fe" },
   scrollContent: { padding: 20, paddingTop: 40, paddingBottom: 36 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   title: { fontSize: 28, fontWeight: "800", color: "#1e293b" },
+  notifBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#dbeafe",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badge: {
+    position: "absolute",
+    top: -2,
+    right: -2,
+    backgroundColor: "#ef4444",
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  badgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
   profileCircle: { width: 40, height: 40, borderRadius: 20, overflow: "hidden", backgroundColor: "#dbeafe" },
   profileImage: { width: "100%", height: "100%" },
   dateText: { color: "#64748b", fontSize: 13, fontWeight: "700", letterSpacing: 0.5 },

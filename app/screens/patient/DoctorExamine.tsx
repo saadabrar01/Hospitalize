@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
 import {
@@ -72,16 +72,21 @@ const DoctorExamine = () => {
 
         {/* Stats Row */}
         <View style={styles.statsContainer}>
-          <View style={styles.statBox}>
+          {/* Patients Card */}
+          <View style={[styles.statBox, styles.statBoxBlue]}>
+            <View style={styles.statIconCircle}>
+              <Ionicons name="people" size={22} color="#2c7bf5" />
+            </View>
             <Text style={styles.statVal}>{doctor.patients}</Text>
             <Text style={styles.statLabel}>Patients</Text>
           </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{doctor.awards}</Text>
-            <Text style={styles.statLabel}>Awards</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{doctor.availability}</Text>
+
+          {/* Availability Card */}
+          <View style={[styles.statBox, styles.statBoxGreen]}>
+            <View style={[styles.statIconCircle, styles.statIconCircleGreen]}>
+              <MaterialCommunityIcons name="calendar-check" size={22} color="#10b981" />
+            </View>
+            <Text style={[styles.statVal, styles.statValGreen]}>{doctor.availability}</Text>
             <Text style={styles.statLabel}>Availability</Text>
           </View>
         </View>
@@ -96,6 +101,21 @@ const DoctorExamine = () => {
           <Text style={{ fontWeight: "600" }}>{doctor.hospital}</Text>
           <Text style={{ color: "#667085" }}>{doctor.address}</Text>
         </View>
+
+        {/* Awards Section — only shown if value is not null/NULL/empty */}
+        {doctor.awards &&
+          doctor.awards.toLowerCase() !== "null" &&
+          doctor.awards !== "0" && (
+            <>
+              <Text style={styles.sectionTitle}>Awards</Text>
+              <View style={styles.hospitalCard}>
+                <View style={styles.awardsRow}>
+                  <Ionicons name="trophy" size={20} color="#f59e0b" />
+                  <Text style={styles.awardsText}>{doctor.awards}</Text>
+                </View>
+              </View>
+            </>
+          )}
 
         {/* Footer Buttons */}
         <View style={styles.buttonContainer}>
@@ -157,20 +177,55 @@ const styles = StyleSheet.create({
   specialty: { fontSize: 16, color: "#667085", marginBottom: 15 },
   statsContainer: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 20,
+    gap: 14,
+    marginBottom: 24,
   },
   statBox: {
+    flex: 1,
     alignItems: "center",
-    backgroundColor: "#fff",
-    padding: 15,
-    borderRadius: 15,
-    width: "30%",
+    backgroundColor: "#eef4ff",
+    paddingVertical: 22,
+    paddingHorizontal: 10,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#eaecf0",
+    borderColor: "#dbeafe",
+    shadowColor: "#2c7bf5",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
-  statVal: { fontWeight: "700", fontSize: 16, color: "#0a1931" },
-  statLabel: { fontSize: 12, color: "#667085" },
+  statBoxBlue: {
+    backgroundColor: "#eef4ff",
+    borderColor: "#dbeafe",
+  },
+  statBoxGreen: {
+    backgroundColor: "#ecfdf5",
+    borderColor: "#d1fae5",
+    shadowColor: "#10b981",
+  },
+  statIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#dbeafe",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  statIconCircleGreen: {
+    backgroundColor: "#d1fae5",
+  },
+  statVal: {
+    fontWeight: "800",
+    fontSize: 22,
+    color: "#2c7bf5",
+    marginBottom: 2,
+  },
+  statValGreen: {
+    color: "#10b981",
+  },
+  statLabel: { fontSize: 12, fontWeight: "600", color: "#667085" },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "700",
@@ -185,6 +240,16 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     borderWidth: 1,
     borderColor: "#eaecf0",
+  },
+  awardsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  awardsText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#0a1931",
   },
   buttonContainer: { flexDirection: "row", gap: 10, marginBottom: 40 },
   msgBtn: {

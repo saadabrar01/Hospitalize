@@ -14,7 +14,6 @@ import {
 } from "react-native";
 import { db } from "../../../firebaseConfig";
 
-const appointmentImg = require("../../../assets/images/appointement.png");
 
 const AppointmentQueue = () => {
   const router = useRouter();
@@ -133,11 +132,6 @@ const AppointmentQueue = () => {
             <Text style={styles.title}>Today's Schedule</Text>
             <Text style={styles.dateText}>{dateStr}</Text>
           </View>
-          <Image
-            source={appointmentImg}
-            style={styles.headerImage}
-            resizeMode="contain"
-          />
         </View>
 
         {/* Stats Cards */}
@@ -394,10 +388,7 @@ const styles = StyleSheet.create({
   headerTextContainer: {
     flex: 1,
   },
-  headerImage: {
-    width: 50,
-    height: 50,
-  },
+
   scheduleLabel: {
     fontSize: 11,
     fontWeight: "800",

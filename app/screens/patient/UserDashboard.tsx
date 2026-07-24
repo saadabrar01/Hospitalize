@@ -4,6 +4,7 @@ import { getAuth } from "firebase/auth";
 import { doc, getDoc, collection, getDocs, query, where, onSnapshot } from "firebase/firestore";
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   SafeAreaView,
   ScrollView,
@@ -26,11 +27,11 @@ const UserDashboard = () => {
   const [profileAvatar, setProfileAvatar] = useState(defaultAvatar);
   const [unreadCount, setUnreadCount] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(
-    "General",
-  );
+  const [selectedCategory, setSelectedCategory] = useState<string | null>("General");
   const [dbDoctors, setDbDoctors] = useState<any[]>([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
 
+  // Load patient profile
   useEffect(() => {
     if (!user?.uid) return;
 
@@ -73,43 +74,47 @@ const UserDashboard = () => {
     return () => unsubscribe();
   }, [user?.uid]);
 
+  // Load real doctors from Firebase only — no dummy/hardcoded data
   useEffect(() => {
+    setLoadingDoctors(true);
     const unsubscribe = onSnapshot(collection(db, "DoctorProfile"), async (profilesSnap) => {
       try {
         const doctorsSnap = await getDocs(collection(db, "doctors"));
-        
+
         const profilesMap = new Map();
-        profilesSnap.forEach(doc => {
-          profilesMap.set(doc.id, doc.data());
+        profilesSnap.forEach(d => {
+          profilesMap.set(d.id, d.data());
         });
 
         const list: any[] = [];
-        doctorsSnap.forEach(doc => {
-          const docData = doc.data();
-          const profileData = profilesMap.get(doc.id) || {};
-          
+        doctorsSnap.forEach(d => {
+          const docData = d.data();
+          const profileData = profilesMap.get(d.id) || {};
+
           list.push({
-            id: doc.id,
-            name: profileData.name || docData.name || "Dr. Johnson",
-            specialty: profileData.specialty || docData.specialty || "General Physician",
+            id: d.id,
+            name: profileData.name || docData.name || "",
+            specialty: profileData.specialty || docData.specialty || "",
             category: profileData.category || docData.category || "General",
-            clinic: profileData.hospital || docData.hospital || "City Clinic",
-            rating: profileData.rating || "5.0",
+            clinic: profileData.hospital || docData.hospital || "",
+            rating: profileData.rating || docData.rating || "",
             time: "Available Today",
-            image: profileData.image || docData.image || "https://i.pravatar.cc/150?u=" + docData.email,
+            image: profileData.image || docData.image || "",
             bio: profileData.bio || docData.bio || "",
-            experience: profileData.experience || docData.experience || "1+ year",
-            hospital: profileData.hospital || docData.hospital || "City Clinic",
-            address: profileData.address || docData.address || "Main Street, Lahore",
-            patients: profileData.patients || "0",
-            awards: profileData.awards || "0",
-            availability: profileData.availability || "100%",
+            experience: profileData.experience || docData.experience || "",
+            hospital: profileData.hospital || docData.hospital || "",
+            address: profileData.address || docData.address || "",
+            patients: profileData.patients || docData.patients || "0",
+            awards: profileData.awards || docData.awards || "0",
+            availability: profileData.availability || docData.availability || "",
           });
         });
 
         setDbDoctors(list);
       } catch (err) {
         console.log("Failed to fetch doctors", err);
+      } finally {
+        setLoadingDoctors(false);
       }
     });
 
@@ -123,82 +128,7 @@ const UserDashboard = () => {
     { id: "Heart", name: "Heart", icon: "heart-pulse" },
   ];
 
-  const hardcodedDoctors = [
-    {
-      id: "1",
-      name: "Dr. Sarah Jenkins",
-      specialty: "Cardiologist",
-      category: "Heart",
-      clinic: "City Heart Center",
-      rating: "4.9",
-      time: "Next: Mon, 10:00 AM",
-      image: "https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=200",
-      bio: "Dr. Sarah Jenkins is a board-certified cardiologist with over a decade of experience in treating heart conditions and preventive care.",
-      experience: "12+ years",
-      hospital: "City Heart Center",
-      address: "North Medical District, Lahore",
-      patients: "2K+",
-      awards: "15+",
-      availability: "98%",
-    },
-    {
-      id: "2",
-      name: "Dr. Marcus Thorne",
-      specialty: "Dermatologist",
-      category: "Skin",
-      clinic: "SkinCare Clinic",
-      rating: "4.8",
-      time: "Next: Tue, 02:30 PM",
-      image:
-        "https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=200",
-      bio: "Dr. Marcus Thorne specializes in acne, eczema, and advanced dermatology treatments with a patient-first approach.",
-      experience: "9+ years",
-      hospital: "SkinCare Clinic",
-      address: "Garden Town, Lahore",
-      patients: "1.5K+",
-      awards: "8+",
-      availability: "95%",
-    },
-    {
-      id: "3",
-      name: "Dr. Elena Rodriguez",
-      specialty: "Ophthalmologist",
-      category: "Eye",
-      clinic: "Vision Plus",
-      rating: "5.0",
-      time: "Available Today",
-      image:
-        "https://images.unsplash.com/photo-1594824476967-48c8b964273f?w=200",
-      bio: "Dr. Elena Rodriguez focuses on eye care, vision correction, and treatment of retinal and corneal conditions.",
-      experience: "10+ years",
-      hospital: "Vision Plus",
-      address: "Model Town, Lahore",
-      patients: "3K+",
-      awards: "20+",
-      availability: "99%",
-    },
-    {
-      id: "4",
-      name: "Dr. Ayesha Khan",
-      specialty: "General Physician",
-      category: "General",
-      clinic: "Wellness Clinic",
-      rating: "4.7",
-      time: "Today, 04:00 PM",
-      image: "https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=200",
-      bio: "Dr. Ayesha Khan provides general medical care, diagnostics, and ongoing wellness support for patients of all ages.",
-      experience: "7+ years",
-      hospital: "Wellness Clinic",
-      address: "DHA, Lahore",
-      patients: "1K+",
-      awards: "6+",
-      availability: "94%",
-    },
-  ];
-
-  const doctors = dbDoctors.length > 0 ? dbDoctors : hardcodedDoctors;
-
-  const handleDoctorPress = (doctor: typeof doctors[number]) => {
+  const handleDoctorPress = (doctor: any) => {
     router.push({
       pathname: "/screens/patient/DoctorExamine",
       params: {
@@ -222,7 +152,7 @@ const UserDashboard = () => {
   };
 
   const filteredDoctors = useMemo(() => {
-    return doctors.filter((doctor) => {
+    return dbDoctors.filter((doctor) => {
       const matchesSearch =
         `${doctor.name} ${doctor.specialty} ${doctor.clinic}`
           .toLowerCase()
@@ -233,7 +163,7 @@ const UserDashboard = () => {
         doctor.category === selectedCategory;
       return matchesSearch && matchesCategory;
     });
-  }, [searchTerm, selectedCategory, doctors]);
+  }, [searchTerm, selectedCategory, dbDoctors]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -289,18 +219,14 @@ const UserDashboard = () => {
                 style={styles.catItem}
                 onPress={() => setSelectedCategory(cat.id)}
               >
-                <View
-                  style={[styles.catIcon, isActive && styles.catIconActive]}
-                >
+                <View style={[styles.catIcon, isActive && styles.catIconActive]}>
                   <MaterialCommunityIcons
                     name={cat.icon as any}
                     size={26}
                     color={isActive ? "#fff" : "#2c7bf5"}
                   />
                 </View>
-                <Text
-                  style={[styles.catName, isActive && styles.catNameActive]}
-                >
+                <Text style={[styles.catName, isActive && styles.catNameActive]}>
                   {cat.name}
                 </Text>
               </TouchableOpacity>
@@ -308,32 +234,58 @@ const UserDashboard = () => {
           })}
         </View>
 
-        {/* Recommended Doctors */}
+        {/* Recommended Doctors — Real Firebase data only */}
         <Text style={styles.sectionTitle}>Recommended Doctors</Text>
-        {filteredDoctors.map((doc) => (
-          <TouchableOpacity
-            key={doc.id}
-            style={styles.doctorCard}
-            onPress={() => handleDoctorPress(doc)}
-          >
-            <Image source={{ uri: doc.image }} style={styles.docImage} />
-            <View style={styles.docInfo}>
-              <Text style={styles.docName}>{doc.name}</Text>
-              <Text style={styles.docSpec}>
-                {doc.specialty} • {doc.clinic}
-              </Text>
-              <View style={styles.docFooter}>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{doc.time}</Text>
+
+        {loadingDoctors ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator size="large" color="#2c7bf5" />
+            <Text style={styles.emptyText}>Loading doctors...</Text>
+          </View>
+        ) : filteredDoctors.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Ionicons name="search-outline" size={48} color="#c9d4e8" />
+            <Text style={styles.emptyText}>No doctors found</Text>
+            <Text style={styles.emptySubText}>
+              {searchTerm
+                ? "Try a different search term"
+                : "No doctors registered yet"}
+            </Text>
+          </View>
+        ) : (
+          filteredDoctors.map((doc) => (
+            <TouchableOpacity
+              key={doc.id}
+              style={styles.doctorCard}
+              onPress={() => handleDoctorPress(doc)}
+            >
+              {doc.image ? (
+                <Image source={{ uri: doc.image }} style={styles.docImage} />
+              ) : (
+                <View style={[styles.docImage, styles.docImagePlaceholder]}>
+                  <Ionicons name="person" size={30} color="#98a2b3" />
+                </View>
+              )}
+              <View style={styles.docInfo}>
+                <Text style={styles.docName}>{doc.name}</Text>
+                <Text style={styles.docSpec}>
+                  {doc.specialty}{doc.clinic ? ` • ${doc.clinic}` : ""}
+                </Text>
+                <View style={styles.docFooter}>
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{doc.time}</Text>
+                  </View>
                 </View>
               </View>
-            </View>
-            <View style={styles.ratingBox}>
-              <Ionicons name="star" size={12} color="#f59e0b" />
-              <Text style={styles.ratingText}> {doc.rating}</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
+              {doc.rating ? (
+                <View style={styles.ratingBox}>
+                  <Ionicons name="star" size={12} color="#f59e0b" />
+                  <Text style={styles.ratingText}> {doc.rating}</Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          ))
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -429,6 +381,11 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   docImage: { width: 75, height: 75, borderRadius: 18 },
+  docImagePlaceholder: {
+    backgroundColor: "#f0f4ff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   docInfo: { flex: 1, marginLeft: 15 },
   docName: { fontSize: 16, fontWeight: "800", color: "#0a1931" },
   docSpec: { fontSize: 13, color: "#667085", marginTop: 4 },
@@ -454,6 +411,21 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   ratingText: { fontSize: 12, fontWeight: "700", color: "#b45309" },
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: 40,
+    gap: 10,
+  },
+  emptyText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#667085",
+    marginTop: 8,
+  },
+  emptySubText: {
+    fontSize: 13,
+    color: "#98a2b3",
+  },
 });
 
 export default UserDashboard;

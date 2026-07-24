@@ -164,16 +164,7 @@ const PatientDetails = () => {
             <Text style={styles.complaintText}>{reason}</Text>
           </View>
 
-          {/* Tags */}
-          <View style={styles.tagsRow}>
-            {reason.split(" ").slice(0, 3).map((word, i) =>
-              word.length > 3 ? (
-                <View key={i} style={styles.tag}>
-                  <Text style={styles.tagText}>{word}</Text>
-                </View>
-              ) : null
-            )}
-          </View>
+
         </View>
 
         {/* Action Buttons */}
